@@ -33,6 +33,7 @@ jobs:
           filters: |
             scripts:
               - 'packages/scripts/**'
+              - '.github/release.yml'
               - 'pnpm-lock.yaml'
               - 'mise.toml'
               - 'mise.lock'
