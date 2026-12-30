@@ -1,6 +1,7 @@
 ![Amber](docs/amber/cover.svg)
 
 <p align="center">
+  <a href="docs/amber/README.zh-Hans.md">简体中文</a> ·
   <a href="docker/amber/README.md#en">Installation</a> ·
   <a href="#timeline-and-rings">Timeline and rings</a> ·
   <a href="#search-and-filters">Search and filters</a> ·
@@ -17,7 +18,7 @@ Amber builds on [Immich](https://github.com/immich-app/immich) with a circular t
 >
 > Amber maintainers integrate and test upstream changes. Administrators should follow Amber release notes for upgrades. Never replace the Amber image with an Immich image.
 
-![Amber on desktop with albums on the left, a timeline below the photos and a breakdown of colors, cameras and locations on the right](docs/amber/media/day.jpg)
+![Amber on desktop with albums on the left, a timeline below the photos and a breakdown of colors, cameras and locations on the right](docs/amber/media/en/day.jpg)
 
 ## Timeline and rings
 
@@ -26,7 +27,7 @@ Switch directly between **Rings, Years, Months and Days**. The timeline at the b
 In Rings, each circle represents one year, with the newest year on the outside. Align the months to compare photos taken at the same time of year across your library.
 
 <p align="center">
-  <img src="docs/amber/media/years.webp" width="720" alt="The year grid folds into rings. Moving along a ring previews each photo in the center.">
+  <img src="docs/amber/media/en/years.webp" width="720" alt="The year grid folds into rings. Moving along a ring previews each photo in the center.">
 </p>
 
 Hover to pause a ring and drag along it to preview photos. Click to open the year or hold `Shift` and click to open a photo directly.
@@ -35,7 +36,7 @@ Hover to pause a ring and drag along it to preview photos. Click to open the yea
 
 Press `⌘ K` or `Ctrl K` on desktop and type **Paris sunset last year**. Amber turns “last year” into a date range, matches Paris against places in your library and uses a vision model to find sunsets. Remove the location filter to see sunsets from the entire year.
 
-![Search filters for camera, resolution, frame rate, color, duration and date above the photo grid](docs/amber/media/filters.jpg)
+![Search filters for camera, resolution, frame rate, color, duration and date above the photo grid](docs/amber/media/en/filters.jpg)
 
 - Once you’ve named someone, search by **name, location and date** together.
 - Filter video by **camera, resolution, frame rate, color profile and duration**. For example, find 4K clips shot at 60 fps on a specific camera.
@@ -51,7 +52,7 @@ Paired **Live Photos** have their own badge. You can play the motion clip and fi
 
 Select a group of photos on desktop and press `C` to start culling. Press `G` to compare up to four shots side by side.
 
-![The culling view with a large preview, a filmstrip and keyboard shortcuts](docs/amber/media/cull.jpg)
+![The culling view with a large preview, a filmstrip and keyboard shortcuts](docs/amber/media/en/cull.jpg)
 
 | Action                       | Keys          |
 | ---------------------------- | ------------- |
@@ -65,7 +66,7 @@ Rejecting a photo only flags it. The original stays in your library. Add selecte
 
 Open the screensaver from Rings. Choose albums, dates, favorites or media types, or select individual photos and videos. Both layouts use the same selection.
 
-![The Rings screensaver with nine years of photos from 2018 to 2026, a central preview and a mix of portrait and landscape images on either side](docs/amber/media/screensaver.jpg)
+![The Rings screensaver with nine years of photos from 2018 to 2026, a central preview and a mix of portrait and landscape images on either side](docs/amber/media/en/screensaver.jpg)
 
 - **Rings** (`1`) displays the current photo in the center and highlights its thumbnail on the ring. Photos on either side pan and zoom independently.
 - **Photo wall** (`2`) arranges portrait and landscape shots to fit the screen. Multiple videos can play side by side with audio muted.
@@ -77,9 +78,9 @@ For DJI D-Log and Apple Log footage, the screensaver applies your configured loo
 Drag the time ruler to jump to a date in your phone’s browser. Swipe left or right to move between photos, or swipe up to inspect the time, location, camera, lens and exposure settings.
 
 <p align="center">
-  <img src="docs/amber/media/phone.jpg" width="30%" alt="Photos grouped by date with a time ruler on the right">
-  <img src="docs/amber/media/phone-view.jpg" width="30%" alt="A single photo in the mobile viewer">
-  <img src="docs/amber/media/phone-info.jpg" width="30%" alt="Capture settings, location and file details">
+  <img src="docs/amber/media/en/phone.jpg" width="30%" alt="Photos grouped by date with a time ruler on the right">
+  <img src="docs/amber/media/en/phone-view.jpg" width="30%" alt="A single photo in the mobile viewer">
+  <img src="docs/amber/media/en/phone-info.jpg" width="30%" alt="Capture settings, location and file details">
 </p>
 
 ---
