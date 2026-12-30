@@ -4,6 +4,10 @@ sidebar_position: 85
 
 # Synology [Community]
 
+:::warning Immich reference only
+These instructions apply to upstream Immich. For Amber, follow the [Amber installation and backup guide](https://github.com/qucooln/amber/tree/main/docker/amber) and [Amber release notes](https://github.com/qucooln/amber/releases). Do not run the commands below against an Amber installation.
+:::
+
 :::note
 This is a community contribution and not officially supported by the Immich team, but included here for convenience.
 

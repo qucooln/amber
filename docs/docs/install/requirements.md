@@ -4,6 +4,10 @@ sidebar_position: 10
 
 # Requirements
 
+:::warning Immich reference only
+These instructions apply to upstream Immich. For Amber, follow the [Amber installation and backup guide](https://github.com/qucooln/amber/tree/main/docker/amber) and [Amber release notes](https://github.com/qucooln/amber/releases). Do not run the commands below against an Amber installation.
+:::
+
 Hardware and software requirements for Immich:
 
 ## Hardware

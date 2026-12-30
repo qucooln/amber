@@ -4,6 +4,10 @@ sidebar_position: 65
 
 # One-click [Cloud]
 
+:::warning Immich reference only
+These instructions apply to upstream Immich. For Amber, follow the [Amber installation and backup guide](https://github.com/qucooln/amber/tree/main/docker/amber) and [Amber release notes](https://github.com/qucooln/amber/releases). Do not run the commands below against an Amber installation.
+:::
+
 :::note
 This version of Immich is provided via cloud service providers' one-click marketplaces. Hosting costs are set by the cloud service providers.
 Support for these are provided by the individual cloud service providers.

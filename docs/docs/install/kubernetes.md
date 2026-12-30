@@ -4,6 +4,10 @@ sidebar_position: 40
 
 # Kubernetes
 
+:::warning Immich reference only
+These instructions apply to upstream Immich. For Amber, follow the [Amber installation and backup guide](https://github.com/qucooln/amber/tree/main/docker/amber) and [Amber release notes](https://github.com/qucooln/amber/releases). Do not run the commands below against an Amber installation.
+:::
+
 You can deploy Immich on Kubernetes using [the official Helm chart](https://github.com/immich-app/immich-charts/blob/main/README.md).
 
 You can view some [examples](https://kubesearch.dev/#/immich) of how other people run Immich on Kubernetes, using the official chart or otherwise.

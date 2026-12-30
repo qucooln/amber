@@ -22,6 +22,8 @@ Amber builds on [Immich](https://github.com/immich-app/immich) with a circular t
 
 ## Timeline and rings
 
+On first use, turn on **Settings → Photos → New photos page**. Return to **Photos** to see all four views.
+
 Switch directly between **Rings, Years, Months and Days**. The timeline at the bottom of the desktop view shows how many items you shot each month. Drag across it to filter the library to a date range.
 
 In Rings, each circle represents one year, with the newest year on the outside. Align the months to compare photos taken at the same time of year across your library.
@@ -85,6 +87,6 @@ Drag the time ruler to jump to a date in your phone’s browser. Swipe left or r
 
 ---
 
-Amber is an independently maintained fork of [Immich](https://github.com/immich-app/immich), licensed under [AGPL-3.0](LICENSE). Thanks to the Immich community for its work.
+Amber is an independently maintained fork of [Immich v4.0.0](https://github.com/immich-app/immich/tree/v4.0.0), licensed under [AGPL-3.0](LICENSE). Thanks to the Immich community for its work.
 
 [Edit project folders](docs/amber/project-folders.md#en) · [Development setup](docs/docs/developer/setup.md#server-and-web-apps) · [Versioning (in Chinese)](docs/amber/development.md) · [Sample library and photo credits](docs/amber/media/credits.md)

@@ -4,6 +4,10 @@ sidebar_position: 100
 
 # Config file
 
+:::warning Immich reference only
+These instructions apply to upstream Immich. For Amber, follow the [Amber installation and backup guide](https://github.com/qucooln/amber/tree/main/docker/amber) and [Amber release notes](https://github.com/qucooln/amber/releases). Do not run the commands below against an Amber installation.
+:::
+
 Amber ignores legacy `newVersionCheck` values. Upstream release checks remain disabled.
 
 A config file can be provided as an alternative to the UI configuration.

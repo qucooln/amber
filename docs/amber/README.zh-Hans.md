@@ -22,6 +22,8 @@ Amber 基于 [Immich](https://github.com/immich-app/immich) 开发，提供年�
 
 ## 时间线与年轮
 
+首次使用时，在**设置 → 照片**里打开**新照片页**，再回到**照片**。
+
 你可以在**年轮、年、月、日**四种视图间直接切换。桌面版底部的时间轴显示每个月拍摄的照片和视频数量。拖选一段时间，即可查看这段时间内的所有素材。
 
 在年轮视图中，每一圈代表一年，由内向外按年份排列。开启「对齐月份」，不同年份的同一个月会排在同一方向，方便对比历年同期的照片。
@@ -85,6 +87,6 @@ Amber 基于 [Immich](https://github.com/immich-app/immich) 开发，提供年�
 
 ---
 
-Amber 独立维护，采用 [AGPL-3.0](../../LICENSE) 许可证。感谢 [Immich](https://github.com/immich-app/immich) 社区的贡献。
+Amber 基于 [Immich v4.0.0](https://github.com/immich-app/immich/tree/v4.0.0) 独立维护，采用 [AGPL-3.0](../../LICENSE) 许可证。感谢 Immich 社区的贡献。
 
 [剪辑项目目录](project-folders.md#zh-cn) · [开发环境配置](../docs/developer/setup.md#server-and-web-apps) · [版本说明](development.md) · [示例图库与摄影署名](media/credits.md)

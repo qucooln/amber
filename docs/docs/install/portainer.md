@@ -4,6 +4,10 @@ sidebar_position: 50
 
 # Portainer
 
+:::warning Immich reference only
+These instructions apply to upstream Immich. For Amber, follow the [Amber installation and backup guide](https://github.com/qucooln/amber/tree/main/docker/amber) and [Amber release notes](https://github.com/qucooln/amber/releases). Do not run the commands below against an Amber installation.
+:::
+
 Install Immich using Portainer's Stack feature.
 
 1. Go to "**Stacks**" in the left sidebar.
