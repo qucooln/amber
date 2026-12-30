@@ -42,7 +42,7 @@
             <Icon icon={mdiLockOpenVariantOutline} size="64" class="text-success/90" />
           </div>
         {:else}
-          <div class:text-danger={isBadPinCode} class:text-primary={!isBadPinCode}>
+          <div class:text-danger={isBadPinCode} class:text-n5-muted={!isBadPinCode}>
             <Icon icon={mdiLockOutline} size="64" />
           </div>
         {/if}
@@ -51,7 +51,7 @@
 
         <PinInput password autofocus bind:value={pinCode} onComplete={handleUnlockSession} />
       {:else}
-        <div class="text-primary">
+        <div class="text-n5-muted">
           <Icon icon={mdiLockSmart} size="64" />
         </div>
         <p class="mb-4 text-center text-sm" style="text-wrap: pretty;">

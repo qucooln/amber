@@ -12,17 +12,29 @@ export const createApp = (page: Page, data: MockData) => {
   const link = (name: string) => page.getByRole('link', { name, exact: true });
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const labelled = (name: string) => page.getByLabel(name, { exact: true });
+  // a directory row: on the photos page the sidebar shows the lenses first, its switch shows the directory
+  const inDirectory = (name: string) => {
+    // the row's name, then its count when it has one
+    const target = page
+      .locator('[data-n5-sidebar]')
+      .getByRole('link', { name: new RegExp(String.raw`^${name}( [\d,]+)?$`) });
+    return {
+      click: async () => {
+        const directory = page.locator('[data-n5-sidebar-mode-option="directory"]');
+        if ((await directory.count()) > 0 && (await directory.getAttribute('aria-checked')) !== 'true') {
+          await directory.click();
+        }
+        await target.click();
+      },
+    };
+  };
 
   const viewer = createViewer(page);
   const card = (link: { key: string }) => page.locator(`a[href="${Route.viewSharedLink(link)}"]`);
   const memoryRoot = page.getByTestId('memory-viewer');
   const memoryGallery = page.getByTestId('memory-gallery');
   const dialog = page.getByRole('dialog');
-  const sidebar = page.getByTestId('sidebar-parent');
   const accountButton = page.getByRole('button').and(page.getByTitle(/\(.+@.+\)$/));
-  const purchasePanel = dialog.filter({
-    has: page.getByRole('heading', { name: 'purchase_panel_title', exact: true }),
-  });
 
   return {
     dialog,
@@ -55,6 +67,11 @@ export const createApp = (page: Page, data: MockData) => {
       restoreTask: page.getByText('maintenance_task_restore', { exact: true }),
     },
     admin: {
+      purchaseInfo: {
+        buyButton: page.locator('.license-status').getByRole('button', { name: 'purchase_button_buy_immich' }),
+        remindMeButton: button('purchase_button_reminder'),
+        neverShowAgainButton: button('purchase_button_never_show_again'),
+      },
       maintenance: {
         checkAllButton: button('admin.maintenance_integrity_check_all'),
         reportCount: (report: IntegrityReport) =>
@@ -89,7 +106,11 @@ export const createApp = (page: Page, data: MockData) => {
     },
 
     albums: {
-      createAlbumButton: button('create_album'),
+      // n5: «New» opens a menu of an album or a folder
+      createAlbum: async () => {
+        await button('New').click();
+        await page.getByRole('menuitem', { name: 'Album', exact: true }).click();
+      },
     },
 
     workflows: {
@@ -129,7 +150,8 @@ export const createApp = (page: Page, data: MockData) => {
     },
 
     tags: {
-      child: (name: string) => page.getByRole('main').getByRole('link', { name, exact: true }),
+      child: (name: string) =>
+        page.getByRole('main').getByRole('link', { name, exact: true }).and(page.locator('a:not([data-n5-tree-row])')),
     },
 
     folders: createFolders(page),
@@ -139,11 +161,17 @@ export const createApp = (page: Page, data: MockData) => {
     },
 
     album: {
-      backButton: page.getByTestId('control-bar').getByLabel('Close'),
-      summary: page.getByTestId('album-details'),
+      // n5 (Amber): the way back is the breadcrumb of the album's header (its folder, else the albums tab)
+      backButton: page.locator('[data-n5-breadcrumb] a').last(),
+      // n5: what the album holds in the row of its head; the map in its «…» menu
+      summary: page.locator('[data-n5-album-meta]'),
       selectPhotosButton: button('select_photos'),
+      openMap: async () => {
+        await labelled('album_options').click();
+        await page.getByRole('menuitem', { name: 'map', exact: true }).click();
+      },
       mapButton: labelled('map'),
-      slideshowButton: labelled('slideshow'),
+      slideshowButton: button('Play'),
       mapDialog: page.getByRole('dialog'),
       mapMarkers: page.getByRole('dialog').locator('.maplibregl-marker'),
       optionsMenuButton: labelled('album_options'),
@@ -167,6 +195,7 @@ export const createApp = (page: Page, data: MockData) => {
     },
 
     memories: {
+      featured: page.locator('[data-n5-featured-play]'),
       card: () => page.getByTestId('memory-card'),
       cover: (index: number) => page.getByTestId('memory-card').nth(index).getByRole('img'),
       filtersButton: labelled('filters'),
@@ -187,7 +216,7 @@ export const createApp = (page: Page, data: MockData) => {
       dialogThumbnail: (name: string) => dialog.getByRole('img', { name, exact: true }),
       face: (name: string) => page.getByRole('button').filter({ has: page.getByText(name, { exact: true }) }),
       swapMergeDirectionButton: button('swap_merge_direction'),
-      backButton: page.getByTestId('control-bar').getByLabel('Close'),
+      backButton: page.locator('[data-n5-back-desk]'),
     },
 
     people: {
@@ -254,31 +283,27 @@ export const createApp = (page: Page, data: MockData) => {
       },
     },
 
+    // n5 (Amber): our sidebar (labels from lib/n5/i18n, English in tests) and its brand link
     sidebar: {
-      photosLink: link('photos'),
-      favoritesLink: link('favorites'),
-      archiveLink: link('archive'),
-      trashLink: link('trash'),
-      purchaseInfo: {
-        buyButton: sidebar.getByRole('button', { name: 'purchase_button_buy_immich' }),
-        panel: purchasePanel,
-        neverShowAgainButton: purchasePanel.getByRole('button', { name: 'purchase_button_never_show_again' }),
-        remindMeButton: purchasePanel.getByRole('button', { name: 'purchase_button_reminder' }),
-      },
+      photosLink: page.locator('[data-n5-sidebar] a[data-n5-primary="1"]'),
+      favoritesLink: inDirectory('Favorites'),
+      archiveLink: inDirectory('Archive'),
+      trashLink: inDirectory('Trash'),
     },
 
     navbar: {
-      logoLink: link('Immich logo'),
+      // the sidebar's brand on user pages, the admin bar's logo on admin pages
+      logoLink: link('Amber'),
       avatar: accountButton,
-      avatarImage: accountButton.getByRole('img'),
+      avatarImage: page.locator('[data-n5-sidebar-footer] img'),
       editAvatarButton: button('edit_avatar'),
       openAvatarEditor: async () => {
         await accountButton.click();
         await button('edit_avatar').click();
       },
       signOut: async () => {
-        await accountButton.click();
-        await link('sign_out').click();
+        await page.locator('[data-n5-account]').click();
+        await page.locator('[data-n5-sign-out]').click();
       },
     },
 
@@ -342,15 +367,24 @@ const createTimeline = (page: Page, data: MockData) => {
     await page.getByRole('menuitem', { name, exact: true }).click();
   };
 
+  const openRemoveFromAlbum = async () => {
+    const onBar = page.getByRole('button', { name: 'remove_from_album', exact: true });
+    if (await onBar.isVisible()) {
+      await onBar.click();
+    } else {
+      await menuItem('remove_from_album');
+    }
+  };
+
   const alignedWith = (asset: Asset, edge: 'top' | 'bottom') =>
     expect(async () => {
       const box = (await thumbnail(asset).boundingBox())!;
       const gridBox = (await grid.boundingBox())!;
-      if (edge === 'top') {
-        expect(box.y).toBeCloseTo(gridBox.y, 0);
-      } else {
-        expect(box.y + box.height).toBeCloseTo(gridBox.y + gridBox.height, 0);
-      }
+      // n5: within a pixel: the justified layout puts thumbnails at fractional positions and the scroll position is
+      // whole pixels, so an asset at x.5 is half a pixel off whichever way it rounds (upstream: closer than 0.5)
+      const edgeY = edge === 'top' ? box.y : box.y + box.height;
+      const gridY = edge === 'top' ? gridBox.y : gridBox.y + gridBox.height;
+      expect(Math.abs(edgeY - gridY)).toBeLessThanOrEqual(0.5);
     }).toPass();
 
   return {
@@ -359,7 +393,8 @@ const createTimeline = (page: Page, data: MockData) => {
     thumbnail,
     thumbnailImage: (asset: Asset) => thumbnail(asset).locator('img').first(),
     selected: page.locator('[data-thumbnail-focus-container][data-selected]'),
-    addPhotosButton: page.getByLabel('add_photos', { exact: true }),
+    // n5 (Amber): a labeled button in the album's header
+    addPhotosButton: page.getByRole('button', { name: 'add_photos', exact: true }),
     albumPicker: {
       title: page.getByRole('dialog').getByText('add_to_album_item_count', { exact: true }),
       selectAlbumsTitle: page.getByRole('dialog').getByText('select_albums', { exact: true }),
@@ -398,12 +433,14 @@ const createTimeline = (page: Page, data: MockData) => {
         await page.getByRole('dialog').getByRole('button', { name: 'move', exact: true }).click();
       },
 
-      openRemoveFromAlbum: async () => {
+      openRemoveFromAlbum,
+      changeDate: async () => {
         await page.getByLabel('menu', { exact: true }).click();
-        await page.getByRole('menuitem', { name: 'remove_from_album', exact: true }).click();
+        await page.getByRole('menuitem', { name: 'change_date', exact: true }).click();
       },
+
       removeFromAlbum: async () => {
-        await menuItem('remove_from_album');
+        await openRemoveFromAlbum();
         await page.getByRole('dialog').getByRole('button', { name: 'confirm', exact: true }).click();
       },
     },
@@ -550,7 +587,7 @@ const createViewer = (page: Page) => {
     rating: page.getByTestId('star-container'),
     editDateButton: page.getByTestId('detail-panel-edit-date-button'),
     editLocationButton: page.getByTitle('edit_location'),
-    addLocationButton: page.getByTitle('add_location'),
+    addLocationButton: page.locator('[data-n5-info-place]').getByRole('button', { name: 'Add a place', exact: true }),
     ratingStar: (count: number) =>
       page
         .getByTestId('star-container')

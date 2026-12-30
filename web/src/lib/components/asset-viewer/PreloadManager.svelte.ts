@@ -1,6 +1,9 @@
 import { loadImage } from '#lib/actions/image-loader.svelte.ts';
+import { loadLocalOriginal } from '#lib/n5/original/source.ts';
+import { atHomeOriginal, parseLocalOriginalUrl } from '#lib/n5/original/urls.ts';
 import { getAssetUrls } from '#lib/utils.ts';
 import { AdaptiveImageLoader, type QualityList } from '#lib/utils/adaptive-image-loader.svelte.ts';
+import { isWebCompatibleImage } from '#lib/utils/asset-utils.ts';
 import type { AssetResponseDto, SharedLinkResponseDto } from '@immich/sdk';
 
 type AssetCursor = {
@@ -21,6 +24,18 @@ export class PreloadManager {
       return;
     }
     const urls = getAssetUrls(asset, sharedlink);
+    // n5: on a computer at home, the original after the preview (a HEIC's or DNG's fetched for LocalOriginal.svelte)
+    const atHome = atHomeOriginal(asset, sharedlink, urls.original, isWebCompatibleImage(asset));
+    const local = parseLocalOriginalUrl(atHome) ? atHome : undefined;
+    const afterPreview = atHome
+      ? (loader: AdaptiveImageLoader) => {
+          if (local) {
+            loadLocalOriginal(local).catch(() => {});
+          } else {
+            loader.trigger('original');
+          }
+        }
+      : undefined;
     const afterThumbnail = (loader: AdaptiveImageLoader) => loader.trigger('preview');
     const qualityList: QualityList = [
       {
@@ -32,9 +47,10 @@ export class PreloadManager {
       {
         quality: 'preview',
         url: urls.preview,
+        onAfterLoad: afterPreview,
         onAfterError: (loader) => loader.trigger('original'),
       },
-      { quality: 'original', url: urls.original },
+      { quality: 'original', url: local ? urls.original : (atHome ?? urls.original) },
     ];
     const loader = new AdaptiveImageLoader(qualityList, undefined, loadImage);
     loader.start();

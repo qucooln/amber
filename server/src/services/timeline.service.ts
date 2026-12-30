@@ -9,19 +9,20 @@ import { getMyPartnerIds } from 'src/utils/asset.util.js';
 
 @Injectable()
 export class TimelineService extends BaseService {
-  async getTimeBuckets(auth: AuthDto, dto: TimeBucketDto): Promise<TimeBucketsResponseDto[]> {
+  // n5: n5AssetIds, only those assets (a filtered photos page: src/n5/timeline)
+  async getTimeBuckets(auth: AuthDto, dto: TimeBucketDto, n5AssetIds?: string[]): Promise<TimeBucketsResponseDto[]> {
     await this.timeBucketChecks(auth, dto);
     const timeBucketOptions = await this.buildTimeBucketOptions(auth, dto);
-    return await this.assetRepository.getTimeBuckets(timeBucketOptions, auth);
+    return await this.assetRepository.getTimeBuckets({ ...timeBucketOptions, n5AssetIds }, auth);
   }
 
   // pre-jsonified response
-  async getTimeBucket(auth: AuthDto, dto: TimeBucketAssetDto): Promise<string> {
+  async getTimeBucket(auth: AuthDto, dto: TimeBucketAssetDto, n5AssetIds?: string[]): Promise<string> {
     await this.timeBucketChecks(auth, dto);
     const timeBucketOptions = await this.buildTimeBucketOptions(auth, { ...dto });
 
     // TODO: use id cursor for pagination
-    const bucket = await this.assetRepository.getTimeBucket(dto.timeBucket, timeBucketOptions, auth);
+    const bucket = await this.assetRepository.getTimeBucket(dto.timeBucket, { ...timeBucketOptions, n5AssetIds }, auth);
     return bucket.assets;
   }
 

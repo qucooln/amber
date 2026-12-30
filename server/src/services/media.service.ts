@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { FACE_THUMBNAIL_SIZE, THUMBNAIL_DECODING_TIER } from 'src/constants.js';
 import { ImagePathOptions, StorageCore, ThumbnailPathEntity } from 'src/cores/storage.core.js';
 import { AssetFile } from 'src/database.js';
@@ -24,6 +24,8 @@ import {
   VideoCodec,
   VideoContainer,
 } from 'src/enum.js';
+import { N5ColorService } from 'src/n5/color/color.service.js';
+import { removeTemp, tempPathFor } from 'src/n5/media/replace-file.js';
 import { AssetJobRepository } from 'src/repositories/asset-job.repository.js';
 import { BoundingBox } from 'src/repositories/machine-learning.repository.js';
 import { EmbeddedImage } from 'src/repositories/media.repository.js';
@@ -70,6 +72,9 @@ const RAW_PHOTOMETRIC_INTERPRETATIONS: ReadonlySet<number | undefined> = new Set
 @Injectable()
 export class MediaService extends BaseService {
   videoInterfaces: VideoInterfaces = { dri: [], mali: false };
+
+  // n5: injected by property so BaseService and upstream's tests stay unchanged (absent there = no LUT)
+  @Inject(N5ColorService) private n5ColorService?: N5ColorService;
 
   @OnEvent({ name: 'AppBootstrap', workers: [ImmichWorker.Microservices] })
   async onBootstrap() {
@@ -533,7 +538,11 @@ export class MediaService extends BaseService {
     });
     this.storageCore.ensureFolders(previewFile.path);
 
-    const command = ThumbnailConfig.create(ffmpeg).getCommand(TranscodeTarget.Video, videoStream, undefined, format);
+    const lut = (await this.n5ColorService?.getThumbnailLutPath(asset.id)) ?? null;
+    const command = ThumbnailConfig.createWithLut(
+      { ...ffmpeg, targetResolution: image.preview.size.toString() },
+      lut,
+    ).getCommand(TranscodeTarget.Video, videoStream, undefined, format);
     const frame = await this.mediaRepository.getVideoFrame(asset.originalPath, command);
     using bitmap = await this.mediaRepository.decodeImage(frame, {
       profile: image.colorspace,
@@ -548,11 +557,33 @@ export class MediaService extends BaseService {
       decodingTier: THUMBNAIL_DECODING_TIER,
     };
     const previewOptions = { ...image.preview, edits: [], progressive: !!image.preview.progressive, decodingTier: 0 };
-    const [thumbhash] = await Promise.all([
-      this.mediaRepository.generateThumbhash(bitmap, {}),
-      this.mediaRepository.generateThumbnail(bitmap, thumbnailOptions, thumbnailFile.path),
-      this.mediaRepository.generateThumbnail(bitmap, previewOptions, previewFile.path),
-    ]);
+    // Never truncate a file that another job might have mapped. Wait for all three
+    // readers before disposing the bitmap or cleaning up a partially written output.
+    const previewTemp = tempPathFor(previewFile.path);
+    const thumbnailTemp = tempPathFor(thumbnailFile.path);
+    let thumbhash: Buffer;
+    try {
+      const [hash, thumbnail, preview] = await Promise.allSettled([
+        this.mediaRepository.generateThumbhash(bitmap, {}),
+        this.mediaRepository.generateThumbnail(bitmap, thumbnailOptions, thumbnailTemp),
+        this.mediaRepository.generateThumbnail(bitmap, previewOptions, previewTemp),
+      ]);
+      if (hash.status === 'rejected') {
+        throw hash.reason;
+      }
+      if (thumbnail.status === 'rejected') {
+        throw thumbnail.reason;
+      }
+      if (preview.status === 'rejected') {
+        throw preview.reason;
+      }
+      thumbhash = hash.value;
+      await this.storageRepository.rename(previewTemp, previewFile.path);
+      await this.storageRepository.rename(thumbnailTemp, thumbnailFile.path);
+    } catch (error) {
+      await removeTemp([previewTemp, thumbnailTemp]);
+      throw error;
+    }
 
     return {
       files: [previewFile, thumbnailFile],

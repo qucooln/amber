@@ -1,5 +1,12 @@
 @import 'tailwindcss';
 @import '@immich/ui/theme/default.css';
+/* n5: theme color, one definition */
+@import './lib/n5/theme/theme.css';
+@import './lib/n5/theme/workbench.css';
+@import './lib/n5/theme/daylight.css';
+@import './lib/n5/theme/daylight-surfaces.css';
+@import './lib/n5/theme/daylight-dialogs.css';
+@import './lib/n5/theme/daylight-editor.css';
 
 @source "../node_modules/@immich/ui";
 /* @import '../../../ui/packages/ui/dist/theme/default.css'; */
@@ -170,8 +177,9 @@
     color: var(--immich-ui-dark);
   }
 
+  /* n5 (Amber): the viewer's ground, white in light mode (it shows under the page while a photo is dragged down) */
   body.asset-viewer-open {
-    background-color: black;
+    background-color: var(--n5-viewer-bg, black);
   }
 
   input:focus-visible {

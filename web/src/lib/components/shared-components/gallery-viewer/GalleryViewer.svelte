@@ -9,6 +9,7 @@
   import type { TimelineAsset, Viewport } from '#lib/managers/timeline-manager/types.ts';
   import AssetDeleteConfirmModal from '#lib/modals/AssetDeleteConfirmModal.svelte';
   import ShortcutsModal from '#lib/modals/ShortcutsModal.svelte';
+  import { squareGridFor } from '#lib/n5/workbench/square-grid.ts';
   import { Route } from '#lib/route.ts';
   import { keyboardManager } from '#lib/stores/keyboard-manager.svelte.ts';
   import { showDeleteModal } from '#lib/stores/preferences.store.ts';
@@ -24,6 +25,7 @@
   import { type AssetResponseDto } from '@immich/sdk';
   import { modalManager, shortcuts, type ShortcutOptions } from '@immich/ui';
   import { debounce } from 'lodash-es';
+  import type { Snippet } from 'svelte';
   import { t } from 'svelte-i18n';
   import { goto } from '$app/navigation';
 
@@ -46,6 +48,11 @@
     slidingWindowOffset?: number;
     arrowNavigation?: boolean;
     allowDeletion?: boolean;
+    // n5: drawn over each thumbnail (the footage / photo badge in collections)
+    thumbnailOverlay?: Snippet<[AssetResponseDto]>;
+    // n5: the element the grid scrolls in when it is not the page (the photos page's filter results scroll in their own
+    // box): its scroll moves the sliding window, as the page's does upstream
+    scroller?: HTMLElement;
   };
 
   let {
@@ -63,6 +70,8 @@
     pageHeaderOffset = 0,
     arrowNavigation = true,
     allowDeletion = true,
+    thumbnailOverlay,
+    scroller,
   }: Props = $props();
 
   const navigationAssets = $derived(viewerAssets ?? assets);
@@ -73,6 +82,8 @@
       heightTolerance: 0.5,
       rowHeight: Math.floor(viewport.width) < 850 ? 100 : 235,
       rowWidth: Math.floor(viewport.width),
+      // n5: equal squares on a phone, like the timeline (workbench look)
+      squareGrid: squareGridFor(viewport.width),
     }),
   );
 
@@ -104,7 +115,30 @@
     onAssetChange?.(asset);
   };
 
-  const updateSlidingWindow = () => (scrollTop = document.scrollingElement?.scrollTop ?? 0);
+  // n5: in a box of its own, how far the grid's top has gone up past the box's top: the box's scroll less where the
+  // grid starts in it (measured when the grid changes size, not on every scroll)
+  let grid = $state<HTMLElement>();
+  let gridOffset = 0;
+  const updateSlidingWindow = () => {
+    scrollTop = scroller ? scroller.scrollTop - gridOffset : (document.scrollingElement?.scrollTop ?? 0);
+  };
+  $effect(() => {
+    const element = scroller;
+    const content = grid;
+    if (!element || !content) {
+      return;
+    }
+    const observer = new ResizeObserver(() => {
+      gridOffset = content.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop;
+      updateSlidingWindow();
+    });
+    observer.observe(content);
+    element.addEventListener('scroll', updateSlidingWindow, { passive: true });
+    return () => {
+      observer.disconnect();
+      element.removeEventListener('scroll', updateSlidingWindow);
+    };
+  });
 
   const debouncedOnEndReached = debounce(() => onEndReached?.(), 750, { maxWait: 100, leading: true });
 
@@ -340,6 +374,7 @@
 
 {#if assets.length > 0}
   <div
+    bind:this={grid}
     style:position="relative"
     style:height={geometry.containerHeight + 'px'}
     style:width={geometry.containerWidth + 'px'}
@@ -366,6 +401,7 @@
             thumbnailWidth={geometry.getWidth(index)}
             thumbnailHeight={geometry.getHeight(index)}
           />
+          {@render thumbnailOverlay?.(asset)}
           {#if showAssetName && !isTimelineAsset(asset)}
             <div
               class="absolute bottom-0 w-full overflow-clip bg-slate-50/75 bg-linear-to-t p-1 text-center font-mono text-xs font-semibold text-ellipsis whitespace-pre-wrap dark:bg-slate-800/75"

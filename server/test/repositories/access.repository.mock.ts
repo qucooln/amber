@@ -91,5 +91,10 @@ export const newAccessRepositoryMock = (): IAccessRepositoryMock => {
     workflow: {
       checkOwnerAccess: vitest.fn().mockResolvedValue(new Set()),
     },
+
+    n5Space: {
+      checkMemberAssetAccess: vitest.fn().mockResolvedValue(new Set()),
+      checkMemberTimelineAccess: vitest.fn().mockResolvedValue(new Set()),
+    },
   };
 };

@@ -175,9 +175,16 @@ export class TimelineMonth {
     };
   }
 
-  addAssets(bucketAssets: TimeBucketAssetResponseDto, preSorted: boolean) {
+  addAssets(bucketAssets: TimeBucketAssetResponseDto, preSorted: boolean, hidden?: ReadonlySet<string>) {
     const addContext = new GroupInsertionCache();
+    // Uploads may have arrived via the websocket before or during the request.
+    // Keep those newer objects, and sort the combined days when merging two sources.
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity
+    const existing = this.timelineDays.length > 0 ? new Set(this.getAssets().map(({ id }) => id)) : undefined;
     for (let i = 0; i < bucketAssets.id.length; i++) {
+      if (existing?.has(bucketAssets.id[i]) || hidden?.has(bucketAssets.id[i])) {
+        continue;
+      }
       const { localDateTime, fileCreatedAt } = getTimes(
         bucketAssets.fileCreatedAt[i],
         bucketAssets.localOffsetHours[i],
@@ -222,7 +229,7 @@ export class TimelineMonth {
 
       this.addTimelineAsset(timelineAsset, addContext);
     }
-    if (preSorted) {
+    if (preSorted && !existing) {
       return addContext.unprocessedAssets;
     }
 

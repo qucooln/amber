@@ -17,10 +17,10 @@ const setup = (data: MockData) => {
 };
 
 const expectActions = async (app: App, names: string[]) => {
-  const buttons = app.viewer.navbarActions.getByRole('button');
-  await expect(buttons).toHaveCount(names.length);
+  const actions = app.viewer.navbarActions.getByRole('button').or(app.viewer.navbarActions.getByRole('link'));
+  await expect(actions).toHaveCount(names.length);
   expect(
-    await buttons.evaluateAll((elements) => elements.map((element) => element.getAttribute('aria-label'))),
+    await actions.evaluateAll((elements) => elements.map((element) => element.getAttribute('aria-label'))),
   ).toEqual(names);
 };
 
@@ -31,7 +31,9 @@ test.describe('asset viewer navbar on a shared link without metadata', () => {
     await page.goto(`${Route.viewSharedLink({ key: link.key })}/photos/${asset.id}`);
     await app.viewer.waitForAsset(asset);
 
-    await expectActions(app, ['zoom_image', 'copy_image', 'download']);
+    await expectActions(app, ['download', 'slideshow']);
+    await expect(app.viewer.detailPanel).toHaveCount(0);
+    await expect(page.locator('[data-n5-viewer-title]')).toHaveCount(0);
   });
 
   test('shows owner actions', async ({ page, data, app }) => {
@@ -39,7 +41,17 @@ test.describe('asset viewer navbar on a shared link without metadata', () => {
     await page.goto(`${Route.viewSharedLink({ key: link.key })}/photos/${asset.id}`);
     await app.viewer.waitForAsset(asset);
 
-    await expectActions(app, ['share', 'zoom_image', 'copy_image', 'download', 'to_favorite', 'delete']);
+    await expectActions(app, [
+      'to_favorite',
+      'add_to_album',
+      'share',
+      'download',
+      'view_in_timeline',
+      'slideshow',
+      'delete',
+    ]);
+    await expect(app.viewer.detailPanel).toHaveCount(0);
+    await expect(page.locator('[data-n5-viewer-title]')).toHaveCount(0);
   });
 });
 

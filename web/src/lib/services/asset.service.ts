@@ -13,7 +13,8 @@ import AssetUpdateDescriptionConfirmModal from '#lib/modals/AssetUpdateDescripti
 import GeolocationPointPickerModal from '#lib/modals/GeolocationPointPickerModal.svelte';
 import ProfileImageCropperModal from '#lib/modals/ProfileImageCropperModal.svelte';
 import SharedLinkCreateModal from '#lib/modals/SharedLinkCreateModal.svelte';
-import { removeAssetFromAlbumMutation } from '#lib/queries/album.query.ts';
+import { canSaveToPhotos, saveToPhotos } from '#lib/n5/save/save-to-photos.svelte.ts';
+import { addAssetsToAlbumsMutation, removeAssetFromAlbumMutation } from '#lib/queries/album.query.ts';
 import {
   deleteAssetsMutation,
   getAssetInfoQuery,
@@ -347,7 +348,7 @@ export const getAssetActions = (
     title: $t('add_to_album'),
     icon: mdiPlus,
     shortcuts: [{ key: 'l' }],
-    $if: () => asset.visibility !== AssetVisibility.Locked && !asset.isTrashed,
+    $if: () => !!authUser && asset.visibility !== AssetVisibility.Locked && !asset.isTrashed,
     onAction: () => modalManager.show(AssetAddToAlbumModal, { assetIds: [asset.id] }),
   };
 
@@ -567,6 +568,11 @@ export const getAssetActions = (
 };
 
 export const handleDownloadAsset = async (asset: AssetResponseDto, { edited }: { edited: boolean }) => {
+  // n5: on an iPhone or iPad, into the photo library through the share sheet (the page stays where it was)
+  if (canSaveToPhotos()) {
+    await saveToPhotos([asset], { edited });
+    return;
+  }
   const $t = await getFormatter();
 
   const assets = [
@@ -869,7 +875,26 @@ const handleRemoveAssetsFromAlbum = async (
     ...options,
     onSuccess: (results) => {
       const count = results.filter(({ success }) => success).length;
-      toastManager.primary($t('assets_removed_count', { values: { count } }));
+      const removed = results.filter(({ success }) => success).map(({ id }) => id);
+      // n5 (every removal can be undone): «undo» puts them back in the album
+      toastManager.primary(
+        {
+          description: $t('assets_removed_count', { values: { count } }),
+          button:
+            removed.length > 0
+              ? {
+                  label: $t('undo'),
+                  color: 'secondary',
+                  onclick: () =>
+                    void executeMutation(() => addAssetsToAlbumsMutation({ notify: false }), {
+                      albumIds: [album.id],
+                      assetIds: removed,
+                    }),
+                }
+              : undefined,
+        },
+        { timeout: 5000 },
+      );
       eventManager.emit('AlbumRemoveAssets', { assetIds, albumIds: [album.id] });
     },
   });

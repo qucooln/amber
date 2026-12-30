@@ -171,16 +171,22 @@ const targetImageSize = (asset: AssetResponseDto, forceOriginal: boolean) => {
   return AssetMediaSize.Preview;
 };
 
-export const getAssetMediaUrl = (options: AssetUrlOptions) => {
+export const getAssetMediaUrl = (options: AssetUrlOptions & { saver?: boolean }) => {
   const { id, size, cacheKey: c, edited = true } = options;
   const isOriginal = size === 'original';
   const path = isOriginal ? getAssetOriginalPath(id) : getAssetThumbnailPath(id);
-  return createUrl(path, { ...authManager.params, size: isOriginal ? undefined : size, c, edited });
+  return createUrl(path, {
+    ...authManager.params,
+    size: isOriginal ? undefined : size,
+    c,
+    edited,
+    saver: options.saver ? 1 : undefined,
+  });
 };
 
-export const getAssetPlaybackUrl = (options: AssetUrlOptions) => {
-  const { id, cacheKey: c } = options;
-  return createUrl(getAssetPlaybackPath(id), { ...authManager.params, c });
+export const getAssetPlaybackUrl = (options: AssetUrlOptions & { saver?: boolean }) => {
+  const { id, cacheKey: c, saver } = options;
+  return createUrl(getAssetPlaybackPath(id), { ...authManager.params, c, saver: saver ? 1 : undefined });
 };
 
 export const getAssetHlsUrl = (id: string) => {

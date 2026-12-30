@@ -7,6 +7,7 @@
   } from '#lib/components/shared-components/album-selection/album-selection-utils.ts';
   import { createAlbumMutation, getAllAlbumsQuery, getRecentAlbumsQuery } from '#lib/queries/album.query.ts';
   import { createQuery, executeMutation } from '#lib/queries/client.ts';
+  import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
   import { albumViewSettings } from '#lib/stores/preferences.store.ts';
   import { type AlbumResponseDto } from '@immich/sdk';
   import { Button, Icon, Modal, ModalBody, ModalFooter, Text } from '@immich/ui';
@@ -208,22 +209,25 @@
       </Button>
     {/if}
   </ModalBody>
-  <ModalFooter>
-    <div class="flex w-full justify-around">
-      <div class="flex gap-4">
-        <div class="flex place-items-center gap-1">
-          <span class="rounded-sm bg-gray-300 p-1 dark:bg-gray-500">
-            <Icon icon={mdiKeyboardReturn} size="1rem" />
-          </span>
-          <Text size="tiny">{$t('to_select')}</Text>
-        </div>
-        <div class="flex place-items-center gap-1">
-          <span class="rounded-sm bg-gray-300 p-1 dark:bg-gray-500">
-            <Text size="tiny">CTRL</Text>
-          </span>
-          <Text size="tiny">{$t('to_multi_select')}</Text>
+  <!-- n5: keyboard hints mean nothing on a touch screen -->
+  {#if !mediaQueryManager.pointerCoarse}
+    <ModalFooter>
+      <div class="flex w-full justify-around">
+        <div class="flex gap-4">
+          <div class="flex place-items-center gap-1">
+            <span class="rounded-sm bg-gray-300 p-1 dark:bg-gray-500">
+              <Icon icon={mdiKeyboardReturn} size="1rem" />
+            </span>
+            <Text size="tiny">{$t('to_select')}</Text>
+          </div>
+          <div class="flex place-items-center gap-1">
+            <span class="rounded-sm bg-gray-300 p-1 dark:bg-gray-500">
+              <Text size="tiny">CTRL</Text>
+            </span>
+            <Text size="tiny">{$t('to_multi_select')}</Text>
+          </div>
         </div>
       </div>
-    </div>
-  </ModalFooter>
+    </ModalFooter>
+  {/if}
 </Modal>

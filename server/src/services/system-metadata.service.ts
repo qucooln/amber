@@ -31,8 +31,7 @@ export class SystemMetadataService extends BaseService {
     return { lastUpdate: null, lastImportFileName: null, ...value };
   }
 
-  async getVersionCheckState(): Promise<VersionCheckStateResponseDto> {
-    const value = await this.systemMetadataRepository.get(SystemMetadataKey.VersionCheckState);
-    return { checkedAt: null, releaseVersion: null, ...value };
+  getVersionCheckState(): Promise<VersionCheckStateResponseDto> {
+    return Promise.resolve({ checkedAt: null, releaseVersion: null });
   }
 }

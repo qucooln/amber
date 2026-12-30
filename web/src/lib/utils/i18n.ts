@@ -29,6 +29,11 @@ const fileCodes = Object.keys(modules)
 
 export const convertBCP47 = (code: string) => code.replaceAll('_', '-');
 
+export const normalizeLanguage = (value: string) => {
+  const code = convertBCP47(value);
+  return aliases[code] ?? code;
+};
+
 export const langCodes = fileCodes.map((code) => convertBCP47(code));
 
 // https://github.com/kaisermann/svelte-i18n/blob/780932a3e1270d521d348aac8ba03be9df309f04/src/runtime/stores/locale.ts#L11
@@ -42,7 +47,7 @@ const getSubLocales = (locale: string) => {
 export const getClosestAvailableLocale = (locales: readonly string[], allLocales: readonly string[]) => {
   const allLocalesSet = new Set(allLocales.map((locale) => convertBCP47(locale)));
   return locales
-    .map((locale) => aliases[locale] ?? locale)
+    .map((locale) => aliases[convertBCP47(locale)] ?? locale)
     .find((locale) => getSubLocales(locale).some((subLocale) => allLocalesSet.has(subLocale)));
 };
 

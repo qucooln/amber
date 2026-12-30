@@ -7,7 +7,6 @@ export type MemoriesPreferences = {
 };
 
 class UserPreferencesManager {
-  #showDetailPanel = new PersistedLocalStorage<boolean>('asset-viewer-state', false);
   #showAssetPath = new PersistedLocalStorage<boolean>('asset-viewer-show-path', false);
   #showAssetOwners = new PersistedLocalStorage<boolean>('album-show-asset-owners', false);
   #defaultMemories: MemoriesPreferences = { showUpcoming: false, onlyFavorites: false };
@@ -18,14 +17,6 @@ class UserPreferencesManager {
       upgrade: 'merge',
     },
   );
-
-  get showDetailPanel() {
-    return this.#showDetailPanel.current;
-  }
-
-  set showDetailPanel(value: boolean) {
-    this.#showDetailPanel.current = value;
-  }
 
   get showAssetPath() {
     return this.#showAssetPath.current;

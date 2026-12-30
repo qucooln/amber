@@ -5,6 +5,7 @@ import { basename, extname } from 'node:path';
 import { promisify } from 'node:util';
 import sanitize from 'sanitize-filename';
 import { CacheControl } from 'src/enum.js';
+import { limitSaverRange } from 'src/n5/lens/saver-video.js';
 import { LoggingRepository } from 'src/repositories/logging.repository.js';
 import { ImmichReadStream } from 'src/repositories/storage.repository.js';
 import { onRouteError } from 'src/utils/logger.js';
@@ -83,6 +84,9 @@ export const sendFile = async (
       res.header('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(file.fileName)}`);
     }
 
+    if (res.req?.headers.range && file.contentType.startsWith('video/')) {
+      limitSaverRange(res.req);
+    }
     return await _sendFile(file.path, { dotfiles: 'allow' });
   } catch (error: Error | any) {
     const { canWrite } = onRouteError(undefined, res, error, logger);

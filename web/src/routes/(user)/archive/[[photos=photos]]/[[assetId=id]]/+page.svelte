@@ -10,9 +10,11 @@
   import SetVisibilityAction from '#lib/components/timeline/actions/SetVisibilityAction.svelte';
   import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
   import { TimelineManager } from '#lib/managers/timeline-manager/timeline-manager.svelte.ts';
+  import PhotoAction from '#lib/n5/theme/PhotoAction.svelte';
   import { getAssetBulkActions } from '#lib/services/asset.service.ts';
+  import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
   import { AssetVisibility } from '@immich/sdk';
-  import { ActionButton, CommandPaletteDefaultProvider } from '@immich/ui';
+  import { CommandPaletteDefaultProvider } from '@immich/ui';
   import { mdiDotsVertical } from '@mdi/js';
   import { t } from 'svelte-i18n';
   import type { PageData } from './$types';
@@ -32,7 +34,14 @@
 </script>
 
 <UserPageLayout hideNavbar={assetMultiSelectManager.selectionActive} title={data.meta.title} scrollbar={false}>
-  <Timeline enableRouting={true} bind:timelineManager {options} assetInteraction={assetMultiSelectManager}>
+  <Timeline
+    squares
+    scrubber={mediaQueryManager.maxMd}
+    enableRouting={true}
+    bind:timelineManager
+    {options}
+    assetInteraction={assetMultiSelectManager}
+  >
     {#snippet empty()}
       <EmptyPlaceholder text={$t('no_archived_assets_message')} class="mx-auto mt-10" />
     {/snippet}
@@ -43,12 +52,12 @@
   <AssetSelectControlBar>
     {const Actions = $derived(getAssetBulkActions($t))}
     <CommandPaletteDefaultProvider name={$t('assets')} actions={Object.values(Actions)} />
-    <ActionButton action={Actions.Unarchive} />
-    <ActionButton action={Actions.CreateSharedLink} />
+    <PhotoAction action={Actions.Unarchive} />
+    <PhotoAction action={Actions.CreateSharedLink} />
     <SelectAllAction {timelineManager} assetInteraction={assetMultiSelectManager} />
-    <ActionButton action={Actions.AddToAlbum} />
-    <ActionButton action={Actions.Favorite} />
-    <ActionButton action={Actions.Unfavorite} />
+    <PhotoAction action={Actions.AddToAlbum} />
+    <PhotoAction action={Actions.Favorite} />
+    <PhotoAction action={Actions.Unfavorite} />
     <ButtonContextMenu icon={mdiDotsVertical} title={$t('menu')}>
       <DownloadAction menuItem />
       <SetVisibilityAction menuItem onVisibilitySet={handleSetVisibility} />

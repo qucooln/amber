@@ -10,6 +10,18 @@
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
   import { EditToolType, editManager } from '#lib/managers/edit/edit-manager.svelte.ts';
   import type { TimelineAsset } from '#lib/managers/timeline-manager/types.ts';
+  import { originals } from '#lib/n5/original/at-home.svelte.ts';
+  import { iosEasing, reducedMotion } from '#lib/n5/theme/motion.ts';
+  import { isBlankClick } from '#lib/n5/viewer/blank-click.ts';
+  import {
+    cancelViewerOpening,
+    closeViewer as closeWithMotion,
+    makeRoomForPanel,
+    openViewer,
+    viewerGestures,
+    viewerMotion,
+    type Neighbor,
+  } from '#lib/n5/viewer/viewer-motion.svelte.ts';
   import {
     createActivityMutation,
     deleteActivityMutation,
@@ -22,10 +34,11 @@
   import { QueryKeys } from '#lib/queries/query-keys.ts';
   import { getStackQuery } from '#lib/queries/stack.query.ts';
   import { getAssetActions } from '#lib/services/asset.service.ts';
+  import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
   import { ocrManager } from '#lib/stores/ocr.svelte.ts';
   import { alwaysLoadOriginalVideo } from '#lib/stores/preferences.store.ts';
   import { SlideshowNavigation, SlideshowState, slideshowStore } from '#lib/stores/slideshow.store.ts';
-  import { getSharedLink, handlePromiseError } from '#lib/utils.ts';
+  import { getAssetMediaUrl, getSharedLink, handlePromiseError } from '#lib/utils.ts';
   import { navigateToAsset } from '#lib/utils/asset-utils.ts';
   import { handleError } from '#lib/utils/handle-error.ts';
   import { InvocationTracker } from '#lib/utils/invocationTracker.ts';
@@ -33,6 +46,7 @@
   import { SlideshowHistory } from '#lib/utils/slideshow-history.ts';
   import { toTimelineAsset } from '#lib/utils/timeline-util.ts';
   import {
+    AssetMediaSize,
     AssetTypeEnum,
     ReactionType,
     type AlbumResponseDto,
@@ -40,9 +54,9 @@
     type PersonResponseDto,
     type StackResponseDto,
   } from '@immich/sdk';
-  import { CommandPaletteDefaultProvider, shortcuts } from '@immich/ui';
+  import { CommandPaletteDefaultProvider, matchesShortcut, shortcuts } from '@immich/ui';
   import { type MutationMeta } from '@tanstack/svelte-query';
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, untrack, type Snippet } from 'svelte';
   import type { SwipeCustomEvent } from 'svelte-gestures';
   import { t } from 'svelte-i18n';
   import { fly } from 'svelte/transition';
@@ -64,6 +78,7 @@
     current: AssetResponseDto;
     nextAsset?: AssetResponseDto;
     previousAsset?: AssetResponseDto;
+    loadingNeighbors?: boolean;
   };
 
   interface Props {
@@ -76,6 +91,8 @@
     onAssetChange?: (asset: AssetResponseDto) => void;
     onClose?: (assetId: string) => void;
     onRandom?: () => Promise<{ id: string } | undefined>;
+    // n5: the photos around this one, under it on a computer
+    filmstrip?: Snippet<[string, boolean]>;
   }
 
   let {
@@ -88,6 +105,7 @@
     onAssetChange,
     onClose,
     onRandom,
+    filmstrip,
   }: Props = $props();
 
   const {
@@ -132,11 +150,13 @@
   const previousAsset = $derived(cursor.previousAsset);
   let fullscreenElement = $state<Element>();
 
-  let isPlayingOriginalVideo = $state($alwaysLoadOriginalVideo);
+  // n5: on a computer at home, videos as they were shot (lib/n5/original), unless chosen otherwise in the menu
+  let originalVideoChoice = $state<boolean>();
+  const isPlayingOriginalVideo = $derived(originalVideoChoice ?? ($alwaysLoadOriginalVideo || originals.on));
   let slideshowStartAssetId = $state<string>();
 
   const setPlayOriginalVideo = (value: boolean) => {
-    isPlayingOriginalVideo = value;
+    originalVideoChoice = value;
   };
 
   const handleFavorite = async () => {
@@ -202,7 +222,29 @@
     return queryClient.invalidateQueries({ queryKey: QueryKeys.faces({ id: asset.id }) });
   };
 
+  // Do not let the first photo finish flying over its successor.
+  const currentId = $derived(cursor.current.id);
+  let previousId: string | undefined;
+  $effect.pre(() => {
+    if (previousId && previousId !== currentId) {
+      assetViewerManager.isPlayingMotionPhoto = false;
+      untrack(cancelViewerOpening);
+    }
+    previousId = currentId;
+  });
+
   onMount(() => {
+    // n5 (motion B): the viewer grows out of the thumbnail that was tapped; a photo dragged down closes it
+    if (assetViewerHtmlElement) {
+      void openViewer(assetViewerHtmlElement, asset.id);
+      stopDragToClose = viewerGestures(assetViewerHtmlElement, {
+        current: () => asset.id,
+        close: (id) => onClose?.(id),
+        neighbors: () => ({ previous: neighborOf(previousAsset), next: neighborOf(nextAsset) }),
+        here: () => neighborOf(asset),
+        step: (direction) => navigateAsset(direction),
+      });
+    }
     syncAssetViewerOpenClass(true);
     const slideshowStateUnsubscribe = slideshowState.subscribe((value) => {
       if (value === SlideshowState.PlaySlideshow) {
@@ -229,14 +271,52 @@
     };
   });
 
+  let stopDragToClose: (() => void) | undefined;
+  // n5 (motion B): the photo before or after, coming in beside this one as it is swiped (the preview the viewer has
+  // preloaded)
+  const neighborOf = (neighbor: AssetResponseDto | undefined): Neighbor | undefined =>
+    neighbor && {
+      id: neighbor.id,
+      ratio: neighbor.width && neighbor.height ? neighbor.width / neighbor.height : 1,
+      src: getAssetMediaUrl({ id: neighbor.id, cacheKey: neighbor.thumbhash, size: AssetMediaSize.Preview }),
+    };
+  // n5 (motion B): the info open on a phone, the photo moves up above it
+  $effect(() => {
+    const open = showDetailPanel && mediaQueryManager.maxMd;
+    if (assetViewerHtmlElement) {
+      void makeRoomForPanel(assetViewerHtmlElement, open);
+    }
+  });
   onDestroy(() => {
+    cancelViewerOpening();
+    assetViewerManager.isPlayingMotionPhoto = false;
+    stopDragToClose?.();
+    viewerMotion.covered = false;
     assetViewerManager.resetPanelState();
     syncAssetViewerOpenClass(false);
     preloadManager.destroy();
   });
 
   const closeViewer = () => {
-    onClose?.(asset.id);
+    // n5 (motion B): the photo flies back into its thumbnail first
+    void closeWithMotion(asset.id, () => onClose?.(asset.id));
+  };
+
+  // n5: on a computer a click on the ground around the photo closes the viewer (lib/n5/viewer/blank-click.ts);
+  // not while zoomed in, in a slideshow, editing, or on a panorama
+  let stageDown: { x: number; y: number } | undefined;
+  const onStageClick = (event: MouseEvent) => {
+    if (
+      !mediaQueryManager.maxMd &&
+      $slideshowState === SlideshowState.None &&
+      !assetViewerManager.isShowEditor &&
+      !assetViewerManager.isFaceEditMode &&
+      assetViewerManager.zoom <= 1 &&
+      (viewerKind === 'PhotoViewer' || viewerKind === 'VideoViewer') &&
+      isBlankClick(event, event.currentTarget as HTMLElement, stageDown)
+    ) {
+      closeViewer();
+    }
   };
 
   const closeEditor = async () => {
@@ -302,6 +382,54 @@
       await handleStopSlideshow();
     }, $t('error_while_navigating'));
   };
+
+  // The navigation buttons appear only after the neighbors load. Listen on the
+  // viewer itself so the first arrow press during opening isn't lost.
+  const canPage = $derived(
+    showNavigation &&
+      $slideshowState === SlideshowState.None &&
+      !assetViewerManager.isShowEditor &&
+      !assetViewerManager.isFaceEditMode,
+  );
+  type Direction = 'next' | 'previous';
+  let pendingStep = $state<{ id: string; direction: Direction }>();
+  const ownsArrows = (target: Element | null) =>
+    !target ||
+    target === document.body ||
+    (assetViewerHtmlElement?.contains(target) &&
+      !target.closest(
+        'input, textarea, select, [contenteditable], [role="slider"], [role="textbox"], [role="menu"], [role="dialog"], .maplibregl-map',
+      ));
+  const onArrowKey = (event: KeyboardEvent) => {
+    if (
+      !canPage ||
+      event.defaultPrevented ||
+      event.isComposing ||
+      !(event.target instanceof Element) ||
+      !ownsArrows(event.target)
+    )
+      return;
+    const direction = matchesShortcut(event, { key: 'ArrowRight' })
+      ? 'next'
+      : matchesShortcut(event, { key: 'ArrowLeft' })
+        ? 'previous'
+        : undefined;
+    if (!direction) return;
+    event.preventDefault();
+    if (cursor.loadingNeighbors) {
+      pendingStep = { id: currentId, direction };
+    } else {
+      navigateAsset(direction);
+    }
+  };
+  $effect(() => {
+    if (!pendingStep || cursor.loadingNeighbors) return;
+    const { id, direction } = pendingStep;
+    pendingStep = undefined;
+    if (currentId === id && canPage && ownsArrows(document.activeElement)) {
+      untrack(() => navigateAsset(direction));
+    }
+  });
 
   const navigateStack = (direction: 'previous' | 'next') => {
     if (!stack || !withStacked || assetViewerManager.isShowEditor) {
@@ -384,7 +512,8 @@
   let lastCursor = $state<AssetCursor>();
 
   $effect(() => {
-    if (cursor.current.id === lastCursor?.current.id) {
+    // Neighbor preloads can include two full-size originals on a LAN.
+    if (viewerMotion.desktopOpening || cursor.loadingNeighbors || cursor.current.id === lastCursor?.current.id) {
       return;
     }
     if (lastCursor) {
@@ -438,6 +567,15 @@
       assetViewerManager.isShowDetailPanel &&
       !assetViewerManager.isShowEditor,
   );
+  // n5: the film strip, while the photo is just looked at (not a slideshow, not editing); a computer's only
+  // (on a phone it would look its neighbours up at every swipe for nothing)
+  const showFilmstrip = $derived(
+    !!filmstrip &&
+      !mediaQueryManager.maxMd &&
+      $slideshowState === SlideshowState.None &&
+      !assetViewerManager.isShowEditor &&
+      !assetViewerManager.isFaceEditMode,
+  );
 
   const onSwipe = (event: SwipeCustomEvent) => {
     if (assetViewerManager.zoom > 1) {
@@ -468,15 +606,17 @@
 
 <svelte:document
   bind:fullscreenElement
+  onkeydown={onArrowKey}
   {@attach shortcuts([
     { shortcut: { key: 'ArrowUp' }, onShortcut: () => navigateStack('previous') },
     { shortcut: { key: 'ArrowDown' }, onShortcut: () => navigateStack('next') },
   ])}
 ></svelte:document>
 
+<!-- n5 (Amber): on the theme's ground (white in light mode, as iPhone Photos), not always black -->
 <section
   id="immich-asset-viewer"
-  class="fixed inset-s-0 top-0 grid size-full grid-cols-4 grid-rows-[64px_1fr] overflow-hidden bg-black"
+  class="fixed inset-s-0 top-0 grid size-full grid-cols-4 grid-rows-[64px_1fr] overflow-hidden bg-(--n5-viewer-bg)"
   {@attach focusTrap()}
   bind:this={assetViewerHtmlElement}
 >
@@ -488,7 +628,9 @@
         {album}
         {person}
         {stack}
-        onClose={onClose ? () => onClose(stack?.primaryAssetId ?? asset.id) : undefined}
+        onClose={onClose
+          ? () => void closeWithMotion(asset.id, () => onClose(stack?.primaryAssetId ?? asset.id))
+          : undefined}
         {isPlayingOriginalVideo}
         {setPlayOriginalVideo}
       />
@@ -508,14 +650,20 @@
     </div>
   {/if}
 
-  {#if $slideshowState === SlideshowState.None && showNavigation && !assetViewerManager.isShowEditor && !assetViewerManager.isFaceEditMode && previousAsset}
+  {#if canPage && previousAsset}
     <div class="col-span-1 col-start-1 row-span-full row-start-1 my-auto justify-self-start">
       <PreviousAssetAction onPreviousAsset={() => navigateAsset('previous')} />
     </div>
   {/if}
 
   <!-- Asset Viewer -->
-  <div data-testid="viewer-content" class="relative z-[-1] col-span-4 col-start-1 row-span-full row-start-1">
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div
+    data-testid="viewer-content"
+    onpointerdown={(event) => (stageDown = { x: event.clientX, y: event.clientY })}
+    onclick={onStageClick}
+    class={['relative z-[-1] col-span-4 col-start-1 row-span-full row-start-1', showFilmstrip && 'md:mb-[76px]']}
+  >
     {#if viewerKind === 'StackVideoViewer'}
       <VideoWrapperViewer
         asset={previewStackedAsset!}
@@ -586,16 +734,25 @@
     {/if}
   </div>
 
-  {#if $slideshowState === SlideshowState.None && showNavigation && !assetViewerManager.isShowEditor && !assetViewerManager.isFaceEditMode && nextAsset}
+  {#if canPage && nextAsset}
     <div class="col-span-1 col-start-4 row-span-full row-start-1 my-auto justify-self-end">
       <NextAssetAction onNextAsset={() => navigateAsset('next')} />
     </div>
   {/if}
 
+  {#if showFilmstrip}
+    <div class={['absolute inset-x-0 bottom-0 hidden h-[76px] md:block', showDetailPanel && 'md:inset-e-90']}>
+      {@render filmstrip?.(asset.id, !!asset.livePhotoVideoId)}
+    </div>
+  {/if}
   {#if showDetailPanel || assetViewerManager.isShowEditor}
+    <!-- n5 (motion B): on a phone the info comes up from the bottom as a sheet, the photo making room above it -->
     <div
-      transition:fly={{ duration: 150 }}
+      transition:fly={mediaQueryManager.maxMd && !reducedMotion()
+        ? { duration: 320, y: 600, opacity: 1, easing: iosEasing }
+        : { duration: 150 }}
       data-testid="detail-panel"
+      data-n5-detail-panel
       class={[
         'row-span-4 row-start-1 overflow-y-auto bg-light transition-all dark:border-l dark:border-s-immich-dark-gray',
         showDetailPanel ? 'w-90' : 'w-100',

@@ -1,31 +1,29 @@
 <script lang="ts">
-  import DetailPanelDate from '#lib/components/asset-viewer/DetailPanelDate.svelte';
   import DetailPanelDescription from '#lib/components/asset-viewer/DetailPanelDescription.svelte';
-  import DetailPanelLocation from '#lib/components/asset-viewer/DetailPanelLocation.svelte';
   import DetailPanelPeople from '#lib/components/asset-viewer/DetailPanelPeople.svelte';
   import DetailPanelStarRating from '#lib/components/asset-viewer/DetailPanelStarRating.svelte';
   import DetailPanelTags from '#lib/components/asset-viewer/DetailPanelTags.svelte';
   import { timeToLoadTheMap } from '#lib/constants.ts';
   import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
+  import { canAnnotate } from '#lib/n5/footage/footage-viewer.ts';
+  import PhotoButton from '#lib/n5/theme/PhotoButton.svelte';
+  import PhoneInfo from '#lib/n5/viewer/info/PhoneInfo.svelte';
+  import { viewerMotion } from '#lib/n5/viewer/viewer-motion.svelte.ts';
   import { getAlbumsByAssetQuery } from '#lib/queries/album.query.ts';
   import { getAssetInfoQuery } from '#lib/queries/asset.query.ts';
   import { createPreloadedQuery, createQuery, queryClient } from '#lib/queries/client.ts';
   import { getPublicConfigQuery } from '#lib/queries/config-public.query.ts';
   import { QueryKeys } from '#lib/queries/query-keys.ts';
   import { Route } from '#lib/route.ts';
-  import { locale } from '#lib/stores/preferences.store.ts';
-  import { getAssetMediaUrl, truncateMiddle } from '#lib/utils.ts';
-  import { delay, getDimensions } from '#lib/utils/asset-utils.ts';
-  import { getByteUnitString } from '#lib/utils/byte-units.ts';
-  import { getCameraName } from '#lib/utils/camera-utils.ts';
-  import { getParentPath } from '#lib/utils/tree-utils.ts';
+  import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
+  import { getAssetMediaUrl } from '#lib/utils.ts';
+  import { delay } from '#lib/utils/asset-utils.ts';
   import { AssetMediaSize, type AlbumResponseDto, type AssetFaceResponseDto, type AssetResponseDto } from '@immich/sdk';
-  import { Icon, IconButton, Link, LoadingSpinner, Text } from '@immich/ui';
-  import { mdiCamera, mdiCameraIris, mdiClose, mdiImageOutline, mdiInformationOutline } from '@mdi/js';
+  import { Link, LoadingSpinner, Text } from '@immich/ui';
+  import { mdiClose } from '@mdi/js';
   import { onDestroy } from 'svelte';
   import { t } from 'svelte-i18n';
-  import { slide } from 'svelte/transition';
   import { goto } from '$app/navigation';
   import PersonSidePanel from '../faces-page/PersonSidePanel.svelte';
   import UserAvatar from '../shared-components/UserAvatar.svelte';
@@ -76,25 +74,10 @@
     previousId = asset.id;
   });
 
-  const getMegapixel = (width: number, height: number): number | undefined => {
-    const megapixel = Math.round((height * width) / 1_000_000);
-
-    if (megapixel) {
-      return megapixel;
-    }
-
-    return undefined;
-  };
-
   const handleRefreshPeople = async () => {
     asset = await queryClient.query(getAssetInfoQuery({ id: asset.id }));
     assetViewerManager.closeEditFacesPanel();
     await queryClient.invalidateQueries({ queryKey: QueryKeys.faces({ id: asset.id }) });
-  };
-
-  const getAssetFolderHref = (asset: AssetResponseDto) => {
-    // Remove the last part of the path to get the parent path
-    return Route.folders({ path: getParentPath(asset.originalPath) });
   };
 
   onDestroy(() => {
@@ -103,171 +86,57 @@
 </script>
 
 {#if !assetViewerManager.isEditFacesPanelOpen}
-  <section class="relative p-2">
-    <div class="flex place-items-center gap-2">
-      <IconButton
-        icon={mdiClose}
-        aria-label={$t('close')}
-        onclick={() => assetViewerManager.closeDetailPanel()}
-        shape="round"
-        color="secondary"
-        variant="ghost"
-      />
-      <p class="text-lg text-immich-fg dark:text-immich-dark-fg">{$t('info')}</p>
-    </div>
-
-    {#if asset.isOffline}
-      <section class="p-4">
-        <div role="alert">
-          <div class="rounded-t bg-red-500 px-4 py-2 font-bold text-white">
-            {$t('asset_offline')}
-          </div>
-          <div class="border border-t-0 border-red-400 bg-red-100 px-4 py-3 text-red-700">
-            <p>
-              {#if authManager.authenticated && authManager.user.isAdmin}
-                {$t('admin.asset_offline_description')}
-              {:else}
-                {$t('asset_offline_description')}
-              {/if}
-            </p>
-          </div>
-          <div class="rounded-b bg-red-500 px-4 py-2 text-sm text-white">
-            <p>{asset.originalPath}</p>
-          </div>
-        </div>
-      </section>
-    {/if}
-
-    <DetailPanelDescription {asset} {isOwner} />
-    <DetailPanelStarRating {asset} {isOwner} />
-    <DetailPanelPeople {asset} {assetFaces} {isOwner} {previousRoute} />
-
-    <div class="p-4">
-      {#if asset.exifInfo}
-        <div class="flex h-10 w-full items-center justify-between text-sm">
-          <Text size="small" color="muted">{$t('details')}</Text>
-        </div>
-      {:else}
-        <Text size="small" color="muted">{$t('no_exif_info_available')}</Text>
-      {/if}
-
-      <DetailPanelDate {asset} />
-
-      <div class="flex gap-4 py-4">
-        <div><Icon icon={mdiImageOutline} size="24" /></div>
-
-        <div class="w-full">
-          <div class="flex place-items-start justify-between gap-2 break-all whitespace-pre-wrap">
-            <Text title={asset.originalFileName}>{truncateMiddle(asset.originalFileName)}</Text>
-            {#if isOwner}
-              <IconButton
-                icon={mdiInformationOutline}
-                aria-label={$t('show_file_location')}
-                class="-my-1 shrink-0"
-                size="small"
-                shape="round"
-                color="secondary"
-                variant="ghost"
-                onclick={() => assetViewerManager.toggleAssetPath()}
-              />
-            {/if}
-          </div>
-          {#if assetViewerManager.isShowAssetPath}
-            <p class="pb-2 text-xs break-all opacity-50 hover:text-primary" transition:slide={{ duration: 250 }}>
-              <!-- eslint-disable-next-line svelte/no-navigation-without-resolve this is supposed to be treated as an absolute/external link -->
-              <a href={getAssetFolderHref(asset)} title={$t('go_to_folder')} class="whitespace-pre-wrap">
-                {asset.originalPath}
-              </a>
-            </p>
-          {/if}
-          {#if (asset.exifInfo?.exifImageHeight && asset.exifInfo.exifImageWidth) || asset.exifInfo?.fileSizeInByte}
-            <div class="flex gap-2 text-sm">
-              {#if asset.exifInfo?.exifImageHeight && asset.exifInfo.exifImageWidth}
-                {#if getMegapixel(asset.exifInfo.exifImageHeight, asset.exifInfo.exifImageWidth)}
-                  <p>
-                    {getMegapixel(asset.exifInfo.exifImageHeight, asset.exifInfo.exifImageWidth)} MP
-                  </p>
-                {/if}
-                {const { width, height } = $derived(getDimensions(asset.exifInfo))}
-                <p>{width} × {height}</p>
-              {/if}
-              {#if asset.exifInfo?.fileSizeInByte}
-                <p>{getByteUnitString(asset.exifInfo.fileSizeInByte, $locale)}</p>
-              {/if}
-            </div>
-          {/if}
-        </div>
+  {#if mediaQueryManager.maxMd}
+    <!-- n5: on a phone the info is the design's card (lib/n5/viewer/info), then upstream's -->
+    <PhoneInfo {asset} {isOwner} />
+    <section class="relative px-2">
+      <DetailPanelDescription {asset} isOwner={canAnnotate(asset, isOwner)} />
+      <DetailPanelStarRating {asset} isOwner={canAnnotate(asset, isOwner)} />
+      <DetailPanelPeople {asset} {assetFaces} {isOwner} {previousRoute} />
+    </section>
+  {:else}
+    <section class="relative p-2">
+      <div class="flex place-items-center gap-2">
+        <PhotoButton icon={mdiClose} aria-label={$t('close')} onclick={() => assetViewerManager.closeDetailPanel()} />
+        <p class="text-lg text-immich-fg dark:text-immich-dark-fg">{$t('info')}</p>
       </div>
 
-      {#if asset.exifInfo?.make || asset.exifInfo?.model || asset.exifInfo?.exposureTime || asset.exifInfo?.iso}
-        <div class="flex gap-4 py-4">
-          <div><Icon icon={mdiCamera} size="24" /></div>
-
-          <div>
-            {#if asset.exifInfo?.make || asset.exifInfo?.model}
-              {const cameraName = $derived(getCameraName(asset.exifInfo.make, asset.exifInfo.model))}
+      {#if asset.isOffline}
+        <section class="p-4">
+          <div role="alert">
+            <div class="rounded-t bg-red-500 px-4 py-2 font-bold text-white">
+              {$t('asset_offline')}
+            </div>
+            <div class="border border-t-0 border-red-400 bg-red-100 px-4 py-3 text-red-700">
               <p>
-                <a
-                  href={Route.search({
-                    make: asset.exifInfo?.make ?? undefined,
-                    model: asset.exifInfo?.model ?? undefined,
-                  })}
-                  title="{$t('search_for')} {cameraName}"
-                  class="hover:text-primary"
-                >
-                  {cameraName}
-                </a>
+                {#if authManager.authenticated && authManager.user.isAdmin}
+                  {$t('admin.asset_offline_description')}
+                {:else}
+                  {$t('asset_offline_description')}
+                {/if}
               </p>
-            {/if}
-
-            <div class="flex gap-2 text-sm">
-              {#if asset.exifInfo.exposureTime}
-                <p>{`${asset.exifInfo.exposureTime} s`}</p>
-              {/if}
-
-              {#if asset.exifInfo.iso}
-                <p>{`ISO ${asset.exifInfo.iso}`}</p>
-              {/if}
+            </div>
+            <div class="rounded-b bg-red-500 px-4 py-2 text-sm text-white">
+              <p>{asset.originalPath}</p>
             </div>
           </div>
-        </div>
+        </section>
       {/if}
+    </section>
+    <!-- n5: on a computer too the info is the design's card (lib/n5/viewer/info), under the panel's own close -->
+    <PhoneInfo {asset} {isOwner} sheet={false} />
+    <section class="relative px-2">
+      <!-- n5: footage space members may describe and rate footage -->
+      <DetailPanelDescription {asset} isOwner={canAnnotate(asset, isOwner)} />
+      <DetailPanelStarRating {asset} isOwner={canAnnotate(asset, isOwner)} />
+      <DetailPanelPeople {asset} {assetFaces} {isOwner} {previousRoute} />
+    </section>
+  {/if}
 
-      {#if asset.exifInfo?.lensModel || asset.exifInfo?.fNumber || asset.exifInfo?.focalLength}
-        <div class="flex gap-4 py-4">
-          <div><Icon icon={mdiCameraIris} size="24" /></div>
-
-          <div>
-            {#if asset.exifInfo?.lensModel}
-              <p>
-                <a
-                  href={Route.search({ lensModel: asset.exifInfo.lensModel })}
-                  title="{$t('search_for')} {asset.exifInfo.lensModel}"
-                  class="line-clamp-1 hover:text-primary"
-                >
-                  {asset.exifInfo.lensModel}
-                </a>
-              </p>
-            {/if}
-
-            <div class="flex gap-2 text-sm">
-              {#if asset.exifInfo?.fNumber}
-                <p>ƒ/{asset.exifInfo.fNumber.toLocaleString($locale)}</p>
-              {/if}
-
-              {#if asset.exifInfo.focalLength}
-                <p>{`${asset.exifInfo.focalLength.toLocaleString($locale)} mm`}</p>
-              {/if}
-            </div>
-          </div>
-        </div>
-      {/if}
-
-      <DetailPanelLocation {isOwner} {asset} />
-    </div>
-  </section>
-
-  {#if latlng && publicConfig.map.enabled}
+  {#if latlng && publicConfig.map.enabled && viewerMotion.desktopOpening}
+    <!-- Reserve the map's height while its WebGL setup waits for the opening. -->
+    <div class="h-90" aria-hidden="true"></div>
+  {:else if latlng && publicConfig.map.enabled}
     <div class="h-90">
       {#await import('#lib/components/shared-components/map/Map.svelte')}
         {#await delay(timeToLoadTheMap) then}

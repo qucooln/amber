@@ -1,7 +1,9 @@
 import { authManager } from '#lib/managers/auth-manager.svelte.ts';
+import { fetchInSet } from '#lib/n5/library/library-set.svelte.ts';
 import { queryClient } from '#lib/queries/client.ts';
 import { getTimeBucketQuery } from '#lib/queries/timeline.query.ts';
 import { toISOYearMonthUTC } from '#lib/utils/timeline-util.ts';
+import type { TimeBucketAssetResponseDto } from '@immich/sdk';
 import { TimelineManager } from '../timeline-manager.svelte';
 import type { TimelineMonth } from '../timeline-month.svelte';
 import type { TimelineManagerOptions } from '../types';
@@ -11,13 +13,19 @@ export async function loadFromTimeBuckets(
   timelineMonth: TimelineMonth,
   options: TimelineManagerOptions,
   signal: AbortSignal,
+  hidden: ReadonlySet<string>,
 ): Promise<void> {
-  if (timelineMonth.getFirstAsset()) {
+  // An upload can populate a day before its full month is fetched.
+  if (timelineMonth.isLoaded) {
     return;
   }
 
   const timeBucket = toISOYearMonthUTC(timelineMonth.yearMonth);
-  const bucketResponse = await queryTimeBucket({ ...authManager.params, ...options, timeBucket }, signal);
+  const params = { ...authManager.params, ...options, timeBucket };
+  // n5: a filtered or searched photos page: only its photos (lib/n5/library/library-set.svelte.ts)
+  const bucketResponse = options.n5Set
+    ? await fetchInSet<TimeBucketAssetResponseDto>('/api/n5/timeline/bucket', params, options.n5Set, { signal })
+    : await queryTimeBucket(params, signal);
 
   if (!bucketResponse || signal.aborted) {
     return;
@@ -32,11 +40,13 @@ export async function loadFromTimeBuckets(
       return;
     }
     for (const id of albumAssets.id) {
-      timelineManager.albumAssets.add(id);
+      if (!hidden.has(id)) {
+        timelineManager.albumAssets.add(id);
+      }
     }
   }
 
-  const unprocessedAssets = timelineMonth.addAssets(bucketResponse, true);
+  const unprocessedAssets = timelineMonth.addAssets(bucketResponse, true, hidden);
   if (unprocessedAssets.length > 0) {
     console.error(
       `Warning: getTimeBucket API returning assets not in requested month: ${timelineMonth.yearMonth.month}, ${JSON.stringify(

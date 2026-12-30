@@ -11,15 +11,26 @@ test.describe('Websocket', () => {
     admin = await utils.adminSetup();
   });
 
-  test('connects using ipv4', async ({ page, context }) => {
-    await utils.setAuthCookies(context, admin.accessToken);
-    await page.goto('http://127.0.0.1:2285/');
-    await expect(page.locator('#sidebar')).toContainText('Server Online');
-  });
+  for (const [family, host] of [
+    ['ipv4', '127.0.0.1'],
+    ['ipv6', '[::1]'],
+  ]) {
+    test(`connects using ${family}`, async ({ page, context }) => {
+      await utils.setAuthCookies(context, admin.accessToken, host);
+      let receivedVersion = false;
+      page.on('websocket', (socket) => {
+        const url = new URL(socket.url());
+        if (url.hostname === host && url.pathname.startsWith('/api/socket.io')) {
+          socket.on('framereceived', ({ payload }) => {
+            if (payload.toString().includes('"on_server_version"')) {
+              receivedVersion = true;
+            }
+          });
+        }
+      });
 
-  test('connects using ipv6', async ({ page, context }) => {
-    await utils.setAuthCookies(context, admin.accessToken, '[::1]');
-    await page.goto('http://[::1]:2285/');
-    await expect(page.locator('#sidebar')).toContainText('Server Online');
-  });
+      await page.goto(`http://${host}:2285/`);
+      await expect.poll(() => receivedVersion).toBe(true);
+    });
+  }
 });

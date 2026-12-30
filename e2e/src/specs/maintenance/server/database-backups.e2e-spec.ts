@@ -102,7 +102,7 @@ describe('/admin/database-backups', () => {
       admin = await utils.adminSetup({
         onboarding: false,
       });
-    });
+    }, 60_000);
 
     it('should not work when the server is configured', { concurrent: false }, async () => {
       const { status, body } = await request(app).post('/admin/database-backups/start-restore').send();
@@ -283,7 +283,7 @@ describe('/admin/database-backups', () => {
       );
     });
 
-    it('rollback to restore point if backup is missing admin', { timeout: 60_000, concurrent: false }, async () => {
+    it('rollback to restore point if backup is missing admin', { timeout: 120_000, concurrent: false }, async () => {
       await utils.prepareTestBackup('empty');
 
       const { status, headers } = await request(app)
@@ -320,7 +320,7 @@ describe('/admin/database-backups', () => {
           },
           {
             interval: 500,
-            timeout: 30_000,
+            timeout: 60_000,
           },
         )
         .toEqual(

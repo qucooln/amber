@@ -6,6 +6,7 @@
   import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
   import { TimelineManager } from '#lib/managers/timeline-manager/timeline-manager.svelte.ts';
+  import FilmStrip from '#lib/n5/viewer/FilmStrip.svelte';
   import { websocketEvents } from '#lib/stores/websocket.ts';
   import { handlePromiseError } from '#lib/utils.ts';
   import { navigateToAsset } from '#lib/utils/asset-utils.ts';
@@ -58,24 +59,33 @@
     return getAsset(laterTimelineAsset.id);
   };
 
-  let assetCursor = $state<AssetCursor>({
-    current: assetViewerManager.asset!,
-    previousAsset: undefined,
-    nextAsset: undefined,
-  });
+  const loadNeighbors = async (asset: AssetResponseDto) => {
+    const [nextAsset, previousAsset] = await Promise.all([getNextAsset(asset), getPreviousAsset(asset)]);
+    return { nextAsset, previousAsset };
+  };
+
+  let assetCursor = $state<AssetCursor>({ current: assetViewerManager.asset!, loadingNeighbors: true });
+  let neighborRequest: ReturnType<typeof loadNeighbors> | undefined;
 
   const loadCloseAssets = async (currentAsset: AssetResponseDto) => {
-    const [nextAsset, previousAsset] = await Promise.all([getNextAsset(currentAsset), getPreviousAsset(currentAsset)]);
+    // Show the selected photo immediately, even while either neighbor needs a new month or metadata.
+    if (assetCursor.current.id !== currentAsset.id) {
+      assetCursor = { current: currentAsset, loadingNeighbors: true };
+    }
+    const request = loadNeighbors(currentAsset);
+    neighborRequest = request;
+    const neighbors = await request;
+    if (request !== neighborRequest) return;
+    neighborRequest = undefined;
     const hasLeftTimeline =
       assetCursor.current.id === currentAsset.id && !timelineManager.getTimelineMonthByAssetId(currentAsset.id);
 
     assetCursor = hasLeftTimeline
-      ? { ...assetCursor, current: currentAsset }
-      : { current: currentAsset, nextAsset, previousAsset };
+      ? { ...assetCursor, current: currentAsset, loadingNeighbors: false }
+      : { current: currentAsset, ...neighbors };
   };
 
-  //TODO: replace this with async derived in svelte 6
-  $effect(() => {
+  $effect.pre(() => {
     const asset = assetViewerManager.asset;
     void timelineManager.assetCount;
     if (asset) {
@@ -94,7 +104,11 @@
   };
 
   const handleClose = async (assetId: string) => {
-    invisible = true;
+    // n5 (motion B): a photo in sight in the timeline (it flew back into it) keeps the timeline shown; upstream hides it
+    // until it has scrolled to the photo
+    invisible = !document.querySelector(
+      `[data-n5-user-area] [data-thumbnail-focus-container][data-asset="${CSS.escape(assetId)}"]`,
+    );
     assetViewerManager.gridScrollTarget = { at: assetId };
     await navigate({
       targetRoute: 'current',
@@ -104,7 +118,10 @@
   };
 
   const showNextOrClose = async (assetId: string) => {
-    if ((await navigateToAsset(assetCursor?.nextAsset)) || (await navigateToAsset(assetCursor?.previousAsset))) {
+    const { nextAsset, previousAsset } =
+      assetCursor.loadingNeighbors && neighborRequest ? await neighborRequest : assetCursor;
+    if (!assetViewerManager.isViewing || assetViewerManager.asset?.id !== assetId) return;
+    if ((await navigateToAsset(nextAsset)) || (await navigateToAsset(previousAsset))) {
       return;
     }
 
@@ -166,5 +183,9 @@
     }}
     onRandom={handleRandom}
     onClose={handleClose}
-  />
+  >
+    {#snippet filmstrip(currentId: string, livePhoto: boolean)}
+      <FilmStrip {timelineManager} {currentId} {livePhoto} />
+    {/snippet}
+  </AssetViewer>
 {/await}

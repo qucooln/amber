@@ -1,5 +1,6 @@
 <script lang="ts">
   import ServerAboutItem from '#lib/components/ServerAboutItem.svelte';
+  import { AMBER_RELEASES_URL, AMBER_VERSION } from '#lib/n5/brand/amber.ts';
   import { locale } from '#lib/stores/preferences.store.ts';
   import { type ServerAboutResponseDto, type ServerVersionHistoryResponseDto } from '@immich/sdk';
   import { Alert, Label, Modal, ModalBody } from '@immich/ui';
@@ -22,7 +23,8 @@
         <Alert color="warning" title={$t('main_branch_warning')} class="col-span-full" size="small" />
       {/if}
 
-      <ServerAboutItem id="immich" title="Immich" version={info.version} versionHref={info.versionUrl} />
+      <ServerAboutItem id="amber" title="Amber" version="v{AMBER_VERSION}" versionHref={AMBER_RELEASES_URL} />
+      <ServerAboutItem id="immich" title="Immich" version={info.version} />
       <ServerAboutItem id="exif" title="ExifTool" version={info.exiftool} />
       <ServerAboutItem id="nodejs" title="Node.js" version={info.nodejs} />
       <ServerAboutItem id="libvips" title="Libvips" version={info.libvips} />
@@ -71,7 +73,7 @@
       {/if}
 
       <div class="col-span-full">
-        <Label size="small" color="primary" for="version-history">{$t('version_history')}</Label>
+        <Label size="small" color="primary" for="version-history">Immich · {$t('version_history')}</Label>
         <ul id="version-history" class="list-none">
           {#each versions.slice(0, 5) as item (item.id)}
             {const createdAt = DateTime.fromISO(item.createdAt)}

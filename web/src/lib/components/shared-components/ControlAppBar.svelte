@@ -1,11 +1,14 @@
 <script lang="ts">
+  import PhotoButton from '#lib/n5/theme/PhotoButton.svelte';
   import { ControlBar, ControlBarContent, ControlBarHeader, ControlBarOverflow, ControlBarTitle } from '@immich/ui';
   import { mdiClose } from '@mdi/js';
   import type { Snippet } from 'svelte';
+  import { t } from 'svelte-i18n';
   import type { ClassValue } from 'svelte/elements';
 
   interface Props {
     backIcon?: string;
+    photoSelection?: boolean;
     class?: ClassValue;
     onClose?: () => void;
     title?: Snippet | string;
@@ -14,11 +17,23 @@
     trailing?: Snippet;
   }
 
-  let { backIcon = mdiClose, class: className = '', onClose, title, leading, children, trailing }: Props = $props();
+  let {
+    photoSelection = false,
+    backIcon = mdiClose,
+    class: className = '',
+    onClose,
+    title,
+    leading,
+    children,
+    trailing,
+  }: Props = $props();
 </script>
 
 <div class="absolute top-0 w-full bg-transparent p-2" data-testid="control-bar">
-  <ControlBar closeIcon={backIcon} {onClose} shape="round" class={className}>
+  {#snippet clearSelection()}
+    <PhotoButton icon={backIcon} aria-label={$t('close')} onclick={onClose} />
+  {/snippet}
+  <ControlBar closeIcon={photoSelection ? clearSelection : backIcon} {onClose} shape="round" class={className}>
     {#if title || leading}
       <ControlBarHeader>
         {#if title}

@@ -21,7 +21,8 @@ import { t } from 'svelte-i18n';
 import { get } from 'svelte/store';
 import { handleError } from './handle-error';
 
-export const uploadExecutionQueue = new ExecutorQueue({ concurrency: 2 });
+// n5: four at a time, as Amber's own uploads (lib/n5/upload/upload-queue)
+export const uploadExecutionQueue = new ExecutorQueue({ concurrency: 4 });
 
 type FilePickerParam = { multiple?: boolean; extensions?: string[] };
 type FileUploadParam = { multiple?: boolean; albumId?: string };

@@ -535,11 +535,19 @@ describe(MediaService.name, () => {
       expect(mocks.media.generateThumbnail).toHaveBeenCalledWith(
         rawBuffer,
         expect.objectContaining({ format: ImageFormat.Jpeg, size: 1440, decodingTier: 0 }),
+        expect.stringMatching(/\.n5tmp\.jpeg$/),
+      );
+      expect(mocks.storage.rename).toHaveBeenCalledWith(
+        expect.stringMatching(/\.n5tmp\.jpeg$/),
         expect.stringMatching(/_preview\.jpeg$/),
       );
       expect(mocks.media.generateThumbnail).toHaveBeenCalledWith(
         rawBuffer,
         expect.objectContaining({ format: ImageFormat.Webp, size: 360, decodingTier: 4 }),
+        expect.stringMatching(/\.n5tmp\.webp$/),
+      );
+      expect(mocks.storage.rename).toHaveBeenCalledWith(
+        expect.stringMatching(/\.n5tmp\.webp$/),
         expect.stringMatching(/_thumbnail\.webp$/),
       );
       expect(mocks.media.generateThumbhash).toHaveBeenCalledWith(rawBuffer, {});
@@ -578,13 +586,47 @@ describe(MediaService.name, () => {
       expect(mocks.media.generateThumbnail).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({ format: ImageFormat.Jxl }),
+        expect.stringMatching(/\.n5tmp\.jxl$/),
+      );
+      expect(mocks.storage.rename).toHaveBeenCalledWith(
+        expect.stringMatching(/\.n5tmp\.jxl$/),
         expect.stringMatching(/_preview\.jxl$/),
       );
       expect(mocks.media.generateThumbnail).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({ format: ImageFormat.Jxl }),
+        expect.stringMatching(/\.n5tmp\.jxl$/),
+      );
+      expect(mocks.storage.rename).toHaveBeenCalledWith(
+        expect.stringMatching(/\.n5tmp\.jxl$/),
         expect.stringMatching(/_thumbnail\.jxl$/),
       );
+    });
+
+    it('does not replace video thumbnails when an encoder fails, and waits for all writers before disposal', async () => {
+      const asset = AssetFactory.from({ type: AssetType.Video, originalPath: '/original/path.ext' }).exif().build();
+      mocks.assetJob.getForGenerateThumbnailJob.mockResolvedValue({
+        ...getForGenerateThumbnail(asset),
+        ...probeStub.videoStream2160p,
+      });
+      const dispose = vi.fn();
+      const events: string[] = [];
+      mocks.media.decodeImage.mockResolvedValue(stubBitmap({ [Symbol.dispose]: dispose }));
+      mocks.media.generateThumbnail
+        .mockRejectedValueOnce(new Error('encode failed'))
+        .mockImplementationOnce(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          events.push('writer finished');
+        });
+      dispose.mockImplementation(() => {
+        events.push('disposed');
+      });
+
+      await expect(sut.handleGenerateThumbnails({ id: asset.id })).rejects.toThrow('encode failed');
+
+      expect(events).toEqual(['writer finished', 'disposed']);
+      expect(mocks.storage.rename).not.toHaveBeenCalled();
+      expect(mocks.asset.upsertFiles).not.toHaveBeenCalled();
     });
 
     it('should keep the light of an hdr video', async () => {
@@ -3555,9 +3597,9 @@ describe(MediaService.name, () => {
             '-movflags',
             'faststart',
             '-fps_mode',
-            'passthrough',
-            '-enc_time_base:v',
-            'filter',
+            'cfr',
+            '-r',
+            '60',
             '-map',
             '0:0',
             '-map',
@@ -3576,6 +3618,52 @@ describe(MediaService.name, () => {
           twoPass: false,
         }),
       );
+    });
+
+    it.each([
+      { frameRate: 12, rate: '24' },
+      { frameRate: 23.976, rate: '24' },
+      { frameRate: 29.97, rate: '30' },
+      { frameRate: 59.196, rate: '60' },
+      { frameRate: 119.88, rate: '120' },
+      { frameRate: 300, rate: '240' },
+    ])(
+      'should encode vaapi at a constant standard frame rate ($frameRate -> $rate fps)',
+      async ({ frameRate, rate }) => {
+        mocks.assetJob.getForVideoConversion.mockResolvedValue({
+          ...asset,
+          ...probeStub.matroskaContainer,
+          videoStream: { ...probeStub.matroskaContainer.videoStream, frameRate },
+        });
+        mocks.systemMetadata.get.mockResolvedValue({
+          ffmpeg: { accel: TranscodeHardwareAcceleration.Vaapi, accelDecode: true },
+        });
+
+        await sut.handleVideoConversion({ id: 'video-id' });
+
+        const { outputOptions } = mocks.media.transcode.mock.calls[0][2];
+        const index = outputOptions.indexOf('-fps_mode');
+        expect(outputOptions.slice(index, index + 4)).toEqual(['-fps_mode', 'cfr', '-r', rate]);
+        expect(outputOptions).not.toContain('passthrough');
+        expect(outputOptions).not.toContain('-enc_time_base:v');
+      },
+    );
+
+    it('should keep passthrough for vaapi when the frame rate is unknown', async () => {
+      mocks.assetJob.getForVideoConversion.mockResolvedValue({
+        ...asset,
+        ...probeStub.matroskaContainer,
+        videoStream: { ...probeStub.matroskaContainer.videoStream, frameRate: null },
+      });
+      mocks.systemMetadata.get.mockResolvedValue({
+        ffmpeg: { accel: TranscodeHardwareAcceleration.Vaapi, accelDecode: true },
+      });
+
+      await sut.handleVideoConversion({ id: 'video-id' });
+
+      const { outputOptions } = mocks.media.transcode.mock.calls[0][2];
+      expect(outputOptions).toEqual(expect.arrayContaining(['-fps_mode', 'passthrough', '-enc_time_base:v', 'filter']));
+      expect(outputOptions).not.toContain('cfr');
     });
 
     it('should convert to nv12 before upload for sw decode vaapi without scaling', async () => {
@@ -3745,7 +3833,7 @@ describe(MediaService.name, () => {
       );
     });
 
-    it('should use hardware tone-mapping for vaapi if hardware decoding is enabled and should tone map', async () => {
+    it('should tonemap on the cpu between vaapi decode and encode (n5: AMD has no vaapi-opencl interop)', async () => {
       mocks.assetJob.getForVideoConversion.mockResolvedValue({ ...asset, ...probeStub.videoStreamHDR });
       mocks.systemMetadata.get.mockResolvedValue({
         ffmpeg: { accel: TranscodeHardwareAcceleration.Vaapi, accelDecode: true },
@@ -3766,9 +3854,8 @@ describe(MediaService.name, () => {
             '1',
           ]),
           outputOptions: expect.arrayContaining([
-            expect.stringContaining(
-              'hwmap=derive_device=opencl,tonemap_opencl=desat=0:format=nv12:matrix=bt709:primaries=bt709:transfer=bt709:range=pc:tonemap=hable:tonemap_mode=lum:peak=100,hwmap=derive_device=vaapi:reverse=1,format=vaapi',
-            ),
+            '-vf',
+            'hwdownload,format=p010le|nv12,tonemapx=tonemap=hable:desat=0:p=bt709:t=bt709:m=bt709:r=pc:peak=100:format=yuv420p,format=nv12,hwupload=extra_hw_frames=64',
           ]),
           twoPass: false,
         }),
@@ -3799,6 +3886,93 @@ describe(MediaService.name, () => {
           twoPass: false,
         }),
       );
+    });
+
+    it.each([
+      { rotation: 90, filter: 'transpose=cclock' },
+      { rotation: -270, filter: 'transpose=cclock' },
+      { rotation: -90, filter: 'transpose=clock' },
+      { rotation: 270, filter: 'transpose=clock' },
+      { rotation: 180, filter: 'hflip,vflip' },
+      { rotation: -180, filter: 'hflip,vflip' },
+    ])('should rotate frames when decoding with vaapi (rotation $rotation)', async ({ rotation, filter }) => {
+      mocks.assetJob.getForVideoConversion.mockResolvedValue({
+        ...asset,
+        ...probeStub.videoStreamVertical2160p,
+        videoStream: { ...probeStub.videoStreamVertical2160p.videoStream, rotation },
+      });
+      mocks.systemMetadata.get.mockResolvedValue({
+        ffmpeg: { accel: TranscodeHardwareAcceleration.Vaapi, accelDecode: true, transcode: TranscodePolicy.Optimal },
+      });
+
+      await sut.handleVideoConversion({ id: 'video-id' });
+
+      expect(mocks.media.transcode).toHaveBeenCalledWith(
+        '/original/path.ext',
+        expect.any(String),
+        expect.objectContaining({
+          outputOptions: expect.arrayContaining([
+            '-vf',
+            `scale_vaapi=-2:720:mode=hq,hwdownload,format=nv12,${filter},hwupload=extra_hw_frames=64`,
+          ]),
+        }),
+      );
+    });
+
+    it('should rotate after cpu tonemapping when decoding hdr with vaapi', async () => {
+      mocks.assetJob.getForVideoConversion.mockResolvedValue({
+        ...asset,
+        ...probeStub.videoStreamHDR,
+        videoStream: { ...probeStub.videoStreamHDR.videoStream, rotation: -90 },
+      });
+      mocks.systemMetadata.get.mockResolvedValue({
+        ffmpeg: { accel: TranscodeHardwareAcceleration.Vaapi, accelDecode: true },
+      });
+
+      await sut.handleVideoConversion({ id: 'video-id' });
+
+      expect(mocks.media.transcode).toHaveBeenCalledWith(
+        '/original/path.ext',
+        expect.any(String),
+        expect.objectContaining({
+          outputOptions: expect.arrayContaining([
+            '-vf',
+            'hwdownload,format=p010le|nv12,tonemapx=tonemap=hable:desat=0:p=bt709:t=bt709:m=bt709:r=pc:peak=100:format=yuv420p,transpose=clock,format=nv12,hwupload=extra_hw_frames=64',
+          ]),
+        }),
+      );
+    });
+
+    it.each([{ rotation: 0 }, { rotation: null }])(
+      'should not rotate unrotated video when decoding with vaapi (rotation $rotation)',
+      async ({ rotation }) => {
+        mocks.assetJob.getForVideoConversion.mockResolvedValue({
+          ...asset,
+          ...probeStub.matroskaContainer,
+          videoStream: { ...probeStub.matroskaContainer.videoStream, rotation: rotation as number },
+        });
+        mocks.systemMetadata.get.mockResolvedValue({
+          ffmpeg: { accel: TranscodeHardwareAcceleration.Vaapi, accelDecode: true },
+        });
+
+        await sut.handleVideoConversion({ id: 'video-id' });
+
+        const { outputOptions } = mocks.media.transcode.mock.calls[0][2];
+        expect(outputOptions.join(' ')).not.toMatch(/transpose|flip/);
+      },
+    );
+
+    it('should leave rotation to ffmpeg autorotate when vaapi decodes in software', async () => {
+      mocks.assetJob.getForVideoConversion.mockResolvedValue({ ...asset, ...probeStub.videoStreamVertical2160p });
+      mocks.systemMetadata.get.mockResolvedValue({
+        ffmpeg: { accel: TranscodeHardwareAcceleration.Vaapi, accelDecode: false, transcode: TranscodePolicy.Optimal },
+      });
+
+      await sut.handleVideoConversion({ id: 'video-id' });
+
+      const { inputOptions, outputOptions } = mocks.media.transcode.mock.calls[0][2];
+      expect(inputOptions).not.toContain('-noautorotate');
+      expect(outputOptions.join(' ')).not.toMatch(/transpose|flip/);
     });
 
     it('should use preferred device for vaapi when hardware decoding', async () => {

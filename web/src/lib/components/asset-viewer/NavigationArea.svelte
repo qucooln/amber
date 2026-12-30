@@ -10,9 +10,11 @@
   let { onClick, label, children }: Props = $props();
 </script>
 
+<!-- n5: data-n5-viewer-nav, a swipe may start on it (lib/n5/viewer/viewer-motion.svelte.ts) -->
 <button
   type="button"
-  class="mx-4 my-auto rounded-full p-3 text-gray-500 transition hover:bg-gray-500 hover:text-white"
+  data-n5-viewer-nav
+  class="mx-3 my-auto grid size-10 place-items-center rounded-full"
   aria-label={label}
   onclick={onClick}
 >

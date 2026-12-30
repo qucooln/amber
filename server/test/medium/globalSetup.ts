@@ -1,5 +1,6 @@
 import { Kysely } from 'kysely';
 import { GenericContainer, Wait } from 'testcontainers';
+import { N5DatabaseService } from 'src/n5/database/n5-database.service.js';
 import { ConfigRepository } from 'src/repositories/config.repository.js';
 import { DatabaseRepository } from 'src/repositories/database.repository.js';
 import { LoggingRepository } from 'src/repositories/logging.repository.js';
@@ -45,6 +46,7 @@ const globalSetup = async () => {
   const configRepository = new ConfigRepository();
   const logger = LoggingRepository.create();
   await new DatabaseRepository(db, logger, configRepository).runMigrations();
+  await new N5DatabaseService(db, configRepository, logger).onBootstrap();
 
   await db.destroy();
 };

@@ -4,6 +4,7 @@ import { InjectKysely } from 'nestjs-kysely';
 import { ChunkedSet, DummyValue, GenerateSql } from 'src/decorators.js';
 import { PersonUserRole } from 'src/dtos/person.dto.js';
 import { AlbumUserRole, AssetVisibility } from 'src/enum.js';
+import { N5SpaceAccess } from 'src/n5/space.access.js';
 import { PersonId } from 'src/repositories/person.repository.js';
 import { DB } from 'src/schema/index.js';
 import { asUuid } from 'src/utils/database.js';
@@ -699,6 +700,7 @@ export class AccessRepository {
   tag: TagAccess;
   timeline: TimelineAccess;
   workflow: WorkflowAccess;
+  n5Space: N5SpaceAccess; // n5
 
   constructor(@InjectKysely() db: Kysely<DB>) {
     this.activity = new ActivityAccess(db);
@@ -719,5 +721,6 @@ export class AccessRepository {
     this.tag = new TagAccess(db);
     this.timeline = new TimelineAccess(db);
     this.workflow = new WorkflowAccess(db);
+    this.n5Space = new N5SpaceAccess(db); // n5
   }
 }

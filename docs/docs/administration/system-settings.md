@@ -210,7 +210,7 @@ The system administrator can choose to delete users through the administration p
 
 ## Version check
 
-When this option is enabled the `immich-server` will periodically make requests to GitHub to check for new releases.
+Amber disables Immich release checks, including on older installations. Administrators can open [Amber release notes](https://github.com/qucooln/amber/releases) manually. Never substitute an Immich image for the Amber server.
 
 ## Video transcoding settings
 

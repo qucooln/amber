@@ -6,12 +6,14 @@
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
   import PeopleFilterModal from '#lib/modals/PeopleFilterModal.svelte';
   import PersonMergeSuggestionModal from '#lib/modals/PersonMergeSuggestionModal.svelte';
+  import { n5t } from '#lib/n5/i18n.ts';
   import { createInfiniteQuery, createQuery, executeMutation, queryClient } from '#lib/queries/client.ts';
   import { getClusterGroupUsersQuery } from '#lib/queries/cluster-group.query.ts';
   import { getAllPeoplePagesQuery, updatePersonMutation } from '#lib/queries/person.query.ts';
   import { searchPersonQuery } from '#lib/queries/search.query.ts';
   import { Route } from '#lib/route.ts';
   import { getPeopleUserActions } from '#lib/services/person-user.service.ts';
+  import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
   import { locale } from '#lib/stores/preferences.store.ts';
   import { Draft } from '#lib/utils/draft.svelte.ts';
   import { handleError } from '#lib/utils/handle-error.ts';
@@ -25,6 +27,7 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import type { PageData } from './$types';
+  import DeskPeople from './DeskPeople.svelte';
   import PeopleCard from './PeopleCard.svelte';
   import PeopleInfiniteScroll from './PeopleInfiniteScroll.svelte';
 
@@ -190,13 +193,36 @@
       (person) => normalizeSearchString(person.name) === normalizedName && person.id !== personId && person.name,
     );
   };
+  // n5: a computer shows how many photos each person is in (GET /api/n5/library/people)
+  let counts = $state<Record<string, number>>();
+  $effect(() => {
+    if (mediaQueryManager.maxMd || counts) {
+      return;
+    }
+    const controller = new AbortController();
+    fetch('/api/n5/library/people', { signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : undefined))
+      .then((value: Record<string, number> | undefined) => (counts = value ?? {}))
+      .catch(() => {});
+    return () => controller.abort();
+  });
+  const namedCount = $derived(visiblePeople.filter(({ name }) => name).length);
 </script>
 
 <svelte:window bind:innerHeight />
 
 <UserPageLayout
   title={$t('people')}
-  description={countVisiblePeople === 0 && !searchName ? undefined : `(${countVisiblePeople.toLocaleString($locale)})`}
+  description={countVisiblePeople === 0 && !searchName
+    ? undefined
+    : mediaQueryManager.maxMd
+      ? `(${countVisiblePeople.toLocaleString($locale)})`
+      : namedCount === 0
+        ? $n5t('n5_people_meta_unnamed', { unnamed: countVisiblePeople.toLocaleString($locale) })
+        : $n5t('n5_people_meta', {
+            named: namedCount.toLocaleString($locale),
+            unnamed: (countVisiblePeople - namedCount).toLocaleString($locale),
+          })}
   {@attach scrollMemory({
     routeStartsWith: Route.people(),
     beforeSave: () => {
@@ -221,7 +247,24 @@
           />
         </div>
       </div>
-      <Button leadingIcon={mdiEyeOutline} href={Route.managePeople()} size="small" variant="ghost" color="secondary">
+      <!-- n5: on a phone only the icon, the title keeps its room -->
+      <IconButton
+        class="md:hidden"
+        shape="round"
+        color="secondary"
+        variant="ghost"
+        icon={mdiEyeOutline}
+        aria-label={$t('show_and_hide_people')}
+        href={Route.managePeople()}
+      />
+      <Button
+        class="hidden md:flex"
+        leadingIcon={mdiEyeOutline}
+        href={Route.managePeople()}
+        size="small"
+        variant="ghost"
+        color="secondary"
+      >
         {$t('show_and_hide_people')}
       </Button>
       <ActionButton action={ManageAccess} />
@@ -237,21 +280,28 @@
     </div>
   {/snippet}
 
-  {#if countVisiblePeople > 0}
+  {#if countVisiblePeople > 0 && !mediaQueryManager.maxMd}
+    <DeskPeople
+      people={visiblePeople}
+      hasNextPage={query.hasNextPage && !searchName}
+      loadNextPage={() => query.fetchNextPage()}
+      onMergePeople={handleMergePeople}
+      {counts}
+      total={countVisiblePeople}
+    />
+  {:else if countVisiblePeople > 0}
     <PeopleInfiniteScroll
       people={visiblePeople}
       hasNextPage={query.hasNextPage && !searchName}
       loadNextPage={() => query.fetchNextPage()}
     >
       {#snippet children({ person })}
-        <div
-          class="rounded-xl border-2 border-transparent p-2 transition-all hover:border-immich-primary/50 hover:bg-gray-200 hover:shadow-sm hover:dark:border-immich-dark-primary/25 dark:hover:bg-immich-dark-primary/20"
-        >
+        <div class="rounded-xl p-2 transition-colors hover:bg-n5-surface">
           <PeopleCard {person} onMergePeople={() => handleMergePeople(person)} />
 
           <input
             type="text"
-            class="mt-2 w-full rounded-2xl border-gray-100 bg-white py-2 text-center text-sm text-primary placeholder-gray-400 dark:border-gray-900 dark:bg-immich-dark-gray"
+            class="mt-2 w-full rounded-[10px] border-0 bg-n5-surface py-2 text-center text-sm text-n5-fg placeholder-n5-faint"
             value={person.id === editingPerson?.id ? newName.value : person.name}
             placeholder={$t('add_a_name')}
             {@attach shortcut({ shortcut: { key: 'Enter' }, onShortcut: (e) => e.currentTarget.blur() })}

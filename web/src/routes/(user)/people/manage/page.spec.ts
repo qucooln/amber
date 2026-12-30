@@ -26,12 +26,12 @@ const pageOf = (people: PersonResponseDto[], hasNextPage: boolean) => ({
 });
 
 test('keeps toggled hidden state when loading more people', async ({ api, render, settle, app }) => {
-  let release = () => {};
-  twoPages(api, () => new Promise<void>((resolve) => (release = resolve)));
+  const secondPage = Promise.withResolvers<void>();
+  twoPages(api, () => secondPage.promise);
   await render(Page, load);
 
   await app.people.manage.hideButtons.first().click();
-  release();
+  secondPage.resolve();
   await settle();
 
   await expect.element(app.people.manage.hidden.nth(1)).toBeVisible();

@@ -2,6 +2,8 @@
   import { contextMenuNavigation } from '#lib/actions/context-menu-navigation.ts';
   import ContextMenu from '#lib/components/shared-components/context-menu/ContextMenu.svelte';
   import { languageManager } from '#lib/managers/language-manager.svelte.ts';
+  import PhotoButton from '#lib/n5/theme/PhotoButton.svelte';
+  import { photoTools } from '#lib/n5/theme/photo-icons.ts';
   import { optionClickCallbackStore, selectedIdStore } from '#lib/stores/context-menu.store.ts';
   import {
     getContextMenuPositionFromBoundingRect,
@@ -9,7 +11,7 @@
     type Align,
   } from '#lib/utils/context-menu.ts';
   import { IconButton, shortcuts, type Color, type Size, type Variants } from '@immich/ui';
-  import type { Snippet } from 'svelte';
+  import { getContext, tick, type Snippet } from 'svelte';
   import type { HTMLAttributes } from 'svelte/elements';
 
   type Props = {
@@ -53,11 +55,15 @@
   let menuContainer: HTMLUListElement | undefined = $state();
   let buttonContainer: HTMLDivElement | undefined = $state();
 
+  const photo = getContext<boolean>(photoTools);
   const id = $props.id();
   const buttonId = `context-menu-button-${id}`;
   const menuId = `context-menu-${id}`;
 
   const openDropdown = (event: KeyboardEvent | MouseEvent) => {
+    if (photo && isOpen) {
+      return;
+    }
     let layoutAlign = align;
     if (languageManager.rtl) {
       if (align.includes('left')) {
@@ -68,7 +74,15 @@
     }
     contextMenuPosition = getContextMenuPositionFromEvent(event, layoutAlign);
     isOpen = true;
-    menuContainer?.focus();
+    if (photo) {
+      void tick().then(() => {
+        if (isOpen) {
+          menuContainer?.focus({ preventScroll: true });
+        }
+      });
+    } else {
+      menuContainer?.focus();
+    }
   };
 
   const handleClick = (event: MouseEvent) => {
@@ -150,20 +164,33 @@
   {...restProps}
 >
   <div bind:this={buttonContainer}>
-    <IconButton
-      {color}
-      {icon}
-      {size}
-      shape="round"
-      {variant}
-      aria-label={title}
-      aria-controls={menuId}
-      aria-expanded={isOpen}
-      aria-haspopup={true}
-      class={buttonClass}
-      id={buttonId}
-      onclick={handleClick}
-    />
+    {#if photo}
+      <PhotoButton
+        {icon}
+        aria-label={title}
+        aria-controls={menuId}
+        aria-expanded={isOpen}
+        aria-haspopup="menu"
+        class={buttonClass}
+        id={buttonId}
+        onclick={handleClick}
+      />
+    {:else}
+      <IconButton
+        {color}
+        {icon}
+        {size}
+        shape="round"
+        {variant}
+        aria-label={title}
+        aria-controls={menuId}
+        aria-expanded={isOpen}
+        aria-haspopup={true}
+        class={buttonClass}
+        id={buttonId}
+        onclick={handleClick}
+      />
+    {/if}
   </div>
   {#if isOpen || !hideContent}
     <div

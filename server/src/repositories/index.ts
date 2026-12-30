@@ -1,3 +1,21 @@
+import { N5BadgesRepository } from 'src/n5/badges/badges.repository.js';
+import { N5CollectionRepository } from 'src/n5/collection/collection.repository.js';
+import { N5ColorTagRepository } from 'src/n5/color/color-tags.repository.js';
+import { N5ColorRepository } from 'src/n5/color/color.repository.js';
+import { N5FootageRepository } from 'src/n5/footage/footage.repository.js';
+import { N5ImportRepository } from 'src/n5/import/import.repository.js';
+import { N5AssetFilesRepository } from 'src/n5/info/asset-files.repository.js';
+import { N5AssetInfoRepository } from 'src/n5/info/asset-info.repository.js';
+import { N5LensRepository } from 'src/n5/lens/lens.repository.js';
+import { N5CameraTimeRepository } from 'src/n5/library/camera-time.repository.js';
+import { N5LibraryFilterRepository } from 'src/n5/library/library-filter.repository.js';
+import { N5LibrarySetRepository } from 'src/n5/library/library-set.repository.js';
+import { N5LiveFrameRepository } from 'src/n5/live/live-frame.repository.js';
+import { N5MigrateRepository } from 'src/n5/migrate/migrate.repository.js';
+import { N5FootageLock } from 'src/n5/organize/footage-lock.js';
+import { N5OrganizeRepository } from 'src/n5/organize/organize.repository.js';
+import { N5ProjectRepository } from 'src/n5/project/project.repository.js';
+import { N5SpaceRepository } from 'src/n5/space.repository.js';
 import { AccessRepository } from 'src/repositories/access.repository.js';
 import { ActivityRepository } from 'src/repositories/activity.repository.js';
 import { AlbumUserRepository } from 'src/repositories/album-user.repository.js';
@@ -63,6 +81,24 @@ import { WebsocketRepository } from 'src/repositories/websocket.repository.js';
 import { WorkflowRepository } from 'src/repositories/workflow.repository.js';
 
 export const repositories = [
+  N5BadgesRepository, // n5
+  N5CollectionRepository, // n5
+  N5ImportRepository, // n5
+  N5LiveFrameRepository, // n5
+  N5ColorRepository, // n5
+  N5ColorTagRepository, // n5
+  N5FootageRepository, // n5
+  N5FootageLock, // n5
+  N5OrganizeRepository, // n5
+  N5ProjectRepository, // n5
+  N5CameraTimeRepository, // n5
+  N5AssetInfoRepository, // n5
+  N5AssetFilesRepository, // n5
+  N5LensRepository, // n5
+  N5LibraryFilterRepository, // n5
+  N5LibrarySetRepository, // n5
+  N5MigrateRepository, // n5
+  N5SpaceRepository, // n5
   AccessRepository,
   ActivityRepository,
   AlbumRepository,

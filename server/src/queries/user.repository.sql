@@ -279,6 +279,8 @@ select
   ) as "metadata"
 from
   "user"
+where
+  "user"."email" not ilike $1
 order by
   "createdAt" desc
 
@@ -320,6 +322,7 @@ from
   "user"
 where
   "user"."deletedAt" is null
+  and "user"."email" not ilike $1
 order by
   "createdAt" desc
 

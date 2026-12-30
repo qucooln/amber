@@ -10,7 +10,7 @@ test.describe('detail panel', () => {
     await page.goto(Route.viewAsset({ id: asset.id }));
     await app.viewer.waitForAsset(asset);
 
-    await app.viewer.infoButton.click();
+    await expect(app.viewer.detailPanel).toBeVisible();
     await app.viewer.description.fill('new description');
     await expect(app.viewer.description).toHaveValue('new description');
 
@@ -36,7 +36,7 @@ test.describe('detail panel', () => {
     await page.goto(Route.viewAsset({ id: asset.id }));
     await app.viewer.waitForAsset(asset);
 
-    await app.viewer.infoButton.click();
+    await expect(app.viewer.detailPanel).toBeVisible();
     await app.viewer.editDateButton.click();
     await expect(app.dialog).toBeVisible();
 
@@ -195,7 +195,7 @@ test.describe('detail panel', () => {
     await page.goto(Route.viewAsset({ id: first.id }));
     await app.viewer.waitForAsset(first);
 
-    await app.viewer.infoButton.click();
+    await expect(app.viewer.detailPanel).toBeVisible();
     await expect(app.viewer.description).toHaveValue('first description');
 
     await app.viewer.nextButton.click();
@@ -216,7 +216,7 @@ test.describe('detail panel', () => {
     await page.goto(Route.viewAsset({ id: asset.id }));
     await app.viewer.waitForAsset(asset);
 
-    await app.viewer.infoButton.click();
+    await expect(app.viewer.detailPanel).toBeVisible();
     await expect(app.viewer.rating).toBeVisible();
     await expect(app.viewer.rating.getByRole('radio', { checked: true })).toHaveValue('3');
   });

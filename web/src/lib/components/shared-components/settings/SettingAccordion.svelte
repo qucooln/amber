@@ -69,9 +69,9 @@
     <div>
       <div class="flex place-items-center gap-2">
         {#if icon}
-          <Icon {icon} class="text-primary" size="24" aria-hidden />
+          <Icon {icon} class="text-n5-muted" size="24" aria-hidden />
         {/if}
-        <h2 class="font-medium text-primary">
+        <h2 class="font-medium text-n5-fg">
           {title}
         </h2>
       </div>

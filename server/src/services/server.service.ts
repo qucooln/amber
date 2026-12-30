@@ -49,7 +49,7 @@ export class ServerService extends BaseService {
 
     return {
       version,
-      versionUrl: `https://github.com/immich-app/immich/releases/tag/${version}`,
+      versionUrl: 'https://github.com/qucooln/amber/releases',
       licensed: !!licensed,
       ...buildMetadata,
       ...buildVersions,

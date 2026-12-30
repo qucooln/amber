@@ -31,6 +31,7 @@
       href={node.parent ? getLink(node.parent.path) : undefined}
       disabled={!node.parent}
     />
-    <Breadcrumbs {items} class="[&_a]:text-primary" />
+    <!-- n5 (Amber): links in the text color, the theme color only marks state -->
+    <Breadcrumbs {items} class="[&_a]:text-n5-fg" />
   </ControlBarHeader>
 </ControlBar>

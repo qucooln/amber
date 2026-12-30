@@ -31,6 +31,34 @@ afterEach(async () => {
 });
 
 describe(PluginService.name, () => {
+  it('upgrades by name and preserves plugin and method references', async () => {
+    const { ctx, sut } = setup();
+    const repository = ctx.get(PluginRepository);
+    const plugin = {
+      name: 'test-plugin',
+      title: 'Test Plugin',
+      description: 'A test plugin',
+      author: 'Test Author',
+      version: '1.0.0',
+      templates: [],
+      wasmBytes,
+      sha256hash,
+    };
+    const method = {
+      name: 'test-filter',
+      title: 'Original filter',
+      description: 'A test filter',
+      types: [WorkflowType.AssetV1],
+      schema: { type: 'object' as const, properties: {} },
+    };
+    const original = await repository.upsert(plugin, [method]);
+    const upgraded = await repository.upsert({ ...plugin, version: '1.0.1' }, [{ ...method, title: 'Updated filter' }]);
+
+    expect(upgraded.id).toBe(original.id);
+    expect(upgraded.methods[0].id).toBe(original.methods[0].id);
+    expect(await sut.search({})).toMatchObject([{ version: '1.0.1', methods: [{ title: 'Updated filter' }] }]);
+  });
+
   describe('getAll', () => {
     it('should return empty array when no plugins exist', async () => {
       const { sut } = setup();

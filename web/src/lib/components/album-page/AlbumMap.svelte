@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MenuOption from '#lib/components/shared-components/context-menu/MenuOption.svelte';
   import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
   import MapModal from '#lib/modals/MapModal.svelte';
   import { getAlbumMapMarkersQuery } from '#lib/queries/album.query.ts';
@@ -12,9 +13,11 @@
 
   interface Props {
     album: AlbumResponseDto;
+    // n5: an item of the album's «…» menu instead of a button of its own
+    menuItem?: boolean;
   }
 
-  let { album }: Props = $props();
+  let { album, menuItem = false }: Props = $props();
 
   let returnToMap = $state(false);
   const query = createQuery(() => getAlbumMapMarkersQuery(album.id));
@@ -44,11 +47,15 @@
   };
 </script>
 
-<IconButton
-  variant="ghost"
-  shape="round"
-  color="secondary"
-  icon={mdiMapOutline}
-  onclick={onClick}
-  aria-label={$t('map')}
-/>
+{#if menuItem}
+  <MenuOption icon={mdiMapOutline} text={$t('map')} onClick={() => void onClick()} />
+{:else}
+  <IconButton
+    variant="ghost"
+    shape="round"
+    color="secondary"
+    icon={mdiMapOutline}
+    onclick={onClick}
+    aria-label={$t('map')}
+  />
+{/if}

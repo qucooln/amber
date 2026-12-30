@@ -1,5 +1,6 @@
 import { TimelineManager } from '#lib/managers/timeline-manager/timeline-manager.svelte.ts';
 import type { TimelineAsset } from '#lib/managers/timeline-manager/types.ts';
+import { shownElement } from '#lib/n5/shell/kept-tabs.svelte.ts';
 import { moveFocus } from '#lib/utils/focus-util.ts';
 import { InvocationTracker } from '#lib/utils/invocationTracker.ts';
 import { tick } from 'svelte';
@@ -19,7 +20,8 @@ export const focusNextAsset = () =>
 export const focusPreviousAsset = () =>
   moveFocus((element) => element.dataset.thumbnailFocusContainer !== undefined, 'previous');
 
-const queryHTMLElement = (query: string) => document.querySelector(query) as HTMLElement;
+// n5: on the screen (a kept tab's hidden photos may have the same thumbnail: lib/n5/shell/kept-tabs.svelte.ts)
+const queryHTMLElement = (query: string) => shownElement<HTMLElement>(query);
 
 export const focusAsset = (assetId: string) => {
   const element = queryHTMLElement(`[data-thumbnail-focus-container][data-asset="${assetId}"]`);

@@ -1,64 +1,32 @@
-import { userPreferencesManager } from '#lib/managers/user-preferences-manager.svelte.ts';
-import { Route } from '#lib/route.ts';
 import { factory } from '#test/unit/factories.ts';
 import { test } from '#test/unit/fixtures.ts';
 import { expect } from 'vitest';
+import { page } from 'vitest/browser';
 import Page from './+page.svelte';
 import { load } from './+page.ts';
 
-test.afterEach(() => {
-  userPreferencesManager.memories = { showUpcoming: false, onlyFavorites: false };
-});
-
-test('loads only favorite memories when that preference is set', async ({ router, render, settle, api }) => {
-  userPreferencesManager.memories = { showUpcoming: false, onlyFavorites: true };
-  await router.goto(Route.explore());
-
-  await render(Page, load);
-  await settle();
-
-  expect(api.searchMemories).toHaveBeenCalledWith({ params: expect.objectContaining({ isSaved: true }) });
-});
-
-test('recently added preview opens the asset', async ({ data, router, render, settle, app, api }) => {
+// n5 (Amber): the explore tab: people, places with the map, smart search by content
+test('shows people, places with the map, and searches by content', async ({ api, render }) => {
   const asset = factory.asset();
-  data.addAssets(asset);
-  await router.goto(Route.explore());
-  await render(Page, load);
-  await settle();
-
-  await app.explore.recentlyAdded.click();
-  await settle();
-
-  expect(api.getAssetInfo).toHaveBeenCalledWith({ params: expect.objectContaining({ id: asset.id }) });
-  await expect.element(app.explore.assetViewer).toBeInTheDocument();
-});
-
-test('recently added preview shows changes made elsewhere', async ({ data, router, render, settle, app }) => {
-  const asset = factory.asset();
-  data.addAssets(asset);
-  await router.goto(Route.explore());
-  await render(Page, load);
-  await settle();
-  await app.explore.recentlyAdded.click();
-  await expect.element(app.explore.assetViewer).toBeInTheDocument();
-  await app.explore.closeViewerButton.click();
-  await expect.element(app.explore.assetViewer).not.toBeInTheDocument();
-  data.updateAsset(asset.id, { isFavorite: true });
-
-  await app.explore.recentlyAdded.click();
-  await settle();
-
-  await expect.element(app.explore.unfavoriteButton).toBeInTheDocument();
-});
-
-test('lists people without asking for hidden ones', async ({ data, router, render, settle, app, api }) => {
-  data.addPeople(factory.person({ name: 'Alice' }));
-  await router.goto(Route.explore());
+  api.on({
+    getExploreData: () => ({ json: [{ fieldName: 'exifInfo.city', items: [{ value: 'Helsinki', data: asset }] }] }),
+    getAllPeople: () => ({
+      json: { people: [factory.person({ name: 'Mom' })], total: 38, hidden: 0, hasNextPage: false },
+    }),
+  });
 
   await render(Page, load);
-  await settle();
 
-  await expect.element(app.explore.person('Alice')).toBeVisible();
   expect(api.getAllPeople).toHaveBeenCalledWith({ params: { withHidden: false } });
+  expect(api.searchMemories).not.toHaveBeenCalled();
+  await expect.element(page.getByRole('link', { name: 'Mom' })).toBeVisible();
+  expect(document.querySelector('[data-n5-explore-people] h2 + a')!.textContent).toContain('38');
+  // (opened from the collections, a place's photos stay under them: nav-model's inLibrary)
+  expect(document.querySelector('[data-n5-place="Helsinki"]')!.getAttribute('href')).toBe(
+    '/search?query=%7B%22city%22%3A%22Helsinki%22%7D&in=library',
+  );
+  expect(document.querySelector('[data-n5-map-tile]')!.getAttribute('href')).toBe('/map');
+  await expect
+    .element(page.getByRole('link', { name: 'sunset' }))
+    .toHaveAttribute('href', '/search?query=%7B%22query%22%3A%22sunset%22%7D');
 });

@@ -143,7 +143,10 @@ test.describe('timeline', () => {
       await app.viewer.waitForAsset(asset);
       await page.goBack();
       await page.waitForURL(/\/photos\?at=/);
-      expect(Math.abs((await app.timeline.scrollTop()) - scrollTopBefore)).toBeLessThan(5);
+      // n5: under the viewer the photos follow the photo shown, scrolled the least to show it (as in iPhone Photos):
+      // back, the viewed photo is in sight where they are (upstream sent them to the top while paging, then scrolled
+      // to the photo again)
+      await expect(app.timeline.thumbnail(asset)).toBeInViewport();
     });
 
     test('browser back keeps the scroll position after the viewed asset left', async ({
@@ -726,7 +729,8 @@ test.describe('timeline', () => {
       await expect(app.timeline.thumbnail(asset)).toHaveCount(0);
       expect(api.deleteAssets).toHaveBeenCalledWith({ body: { force: false, ids: [asset.id] } });
 
-      await app.timeline.selectionBar.closeButton.click();
+      // n5 (Amber): the selection is cleared after the action; leave the album by its way back (upstream: its top bar)
+      await app.album.backButton.click();
       await app.sidebar.trashLink.click();
       await expect(app.timeline.thumbnail(asset)).toBeInViewport();
       await app.timeline.select(asset);
@@ -811,7 +815,8 @@ test.describe('timeline', () => {
         body: { ids: [asset.id], visibility: AssetVisibility.Archive },
       });
 
-      await app.timeline.selectionBar.closeButton.click();
+      // n5 (Amber): the selection is cleared after the action; leave the album by its way back (upstream: its top bar)
+      await app.album.backButton.click();
       await app.sidebar.archiveLink.click();
       await expect(app.timeline.thumbnail(asset)).toBeInViewport();
       await app.timeline.select(asset);
@@ -877,7 +882,8 @@ test.describe('timeline', () => {
       await expect(app.timeline.favoriteIcon(asset)).toHaveCount(1);
       expect(api.updateAssets).toHaveBeenCalledWith({ body: { ids: [asset.id], isFavorite: true } });
 
-      await app.timeline.selectionBar.closeButton.click();
+      // n5 (Amber): the selection is cleared after the action; leave the album by its way back (upstream: its top bar)
+      await app.album.backButton.click();
       await app.sidebar.favoritesLink.click();
       await app.timeline.goToDate(asset);
       await expect(app.timeline.thumbnail(asset)).toBeInViewport();

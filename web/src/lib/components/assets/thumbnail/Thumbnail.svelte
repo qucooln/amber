@@ -14,12 +14,12 @@
   import {
     mdiArchiveArrowDownOutline,
     mdiCameraBurst,
+    mdiCheck,
     mdiCheckCircle,
     mdiFileGifBox,
     mdiHeart,
     mdiMagnifyPlusOutline,
     mdiMotionPauseOutline,
-    mdiMotionPlayOutline,
     mdiRotate360,
   } from '@mdi/js';
   import { onMount } from 'svelte';
@@ -101,6 +101,14 @@
   };
 
   const handleClick = (e: MouseEvent) => {
+    // n5: ⌘ / Ctrl and a click adds this one to the selection or takes it out
+    // (upstream: opened it in a new tab)
+    if ((e.ctrlKey || e.metaKey) && onSelect && !readonly && !disabled) {
+      e.stopPropagation();
+      e.preventDefault();
+      onSelect($state.snapshot(asset));
+      return;
+    }
     if (e.ctrlKey || e.metaKey) {
       window.open(currentUrlReplaceAssetId(asset.id), '_blank');
       return;
@@ -148,6 +156,8 @@
     return (element: HTMLElement) => {
       let didPress = false;
       const start = (evt: PointerEvent) => {
+        clearLongPressTimer();
+        if (!evt.isPrimary) return;
         startX = evt.clientX;
         startY = evt.clientY;
         didPress = false;
@@ -228,6 +238,7 @@
   }}
   onclick={handleClick}
   bind:this={element}
+  draggable={usingMobileDevice || readonly || disabled ? undefined : 'true'}
   data-asset={asset.id}
   data-thumbnail-focus-container
   data-selected={selected || undefined}
@@ -270,9 +281,8 @@
             class="group-focus-visible:rounded-lg"
             url={getAssetPlaybackUrl({ id: asset.livePhotoVideoId, cacheKey: asset.thumbhash })}
             enablePlayback={mouseOver && $playVideoThumbnailOnHover}
-            pauseIcon={mdiMotionPauseOutline}
-            playIcon={mdiMotionPlayOutline}
-            showTime={false}
+            live
+            compact={width < 82 || height < 48}
             curve={selected}
             playbackOnIconHover={!$playVideoThumbnailOnHover}
           />
@@ -339,7 +349,7 @@
           </div>
         {/if}
 
-        {#if asset.isImage && asset.projectionType === ProjectionType.EQUIRECTANGULAR}
+        {#if asset.isImage && !asset.livePhotoVideoId && asset.projectionType === ProjectionType.EQUIRECTANGULAR}
           <div class="absolute inset-e-0 top-0 z-2 flex place-items-center gap-1 text-xs font-medium text-white">
             <span class="pe-2 pt-2">
               <Icon icon={mdiRotate360} size="24" />
@@ -347,7 +357,7 @@
           </div>
         {/if}
 
-        {#if asset.isImage && asset.duration}
+        {#if asset.isImage && !asset.livePhotoVideoId && asset.duration}
           <div class="absolute inset-e-0 top-0 z-2 flex place-items-center gap-1 text-xs font-medium text-white">
             <span class="pe-2 pt-2">
               <Icon icon={mouseOver ? mdiMotionPauseOutline : mdiFileGifBox} size="24" />
@@ -404,14 +414,28 @@
         aria-checked={selected}
         {disabled}
       >
+        <!-- n5: a computer has a ring, filled with the accent and a tick
+             when chosen; a phone keeps upstream's -->
+        {#if !disabled}
+          <span
+            class={[
+              'm-1 hidden size-[22px] place-items-center rounded-full border-[1.5px] shadow-[0_1px_3px_rgb(0_0_0/0.35)] md:grid',
+              selected ? 'border-n5-accent bg-n5-accent text-[#1a1206]' : 'border-white bg-black/22',
+            ]}
+            data-n5-check
+          >
+            {#if selected}<Icon icon={mdiCheck} size="14" aria-hidden />{/if}
+          </span>
+        {/if}
+        <!-- (a phone's: straight under the button, where the check's pop finds it: n5/theme/workbench.css) -->
         {#if disabled}
           <Icon icon={mdiCheckCircle} size="24" class="text-zinc-800" />
         {:else if selected}
-          <div class="rounded-full bg-[#D9DCEF] dark:bg-[#232932]">
+          <div class="rounded-full bg-[#D9DCEF] md:hidden dark:bg-[#232932]">
             <Icon icon={mdiCheckCircle} size="24" class="text-primary" />
           </div>
         {:else}
-          <Icon icon={mdiCheckCircle} size="24" class="text-white/80 group-hover/select:text-white" />
+          <Icon icon={mdiCheckCircle} size="24" class="text-white/80 group-hover/select:text-white md:hidden" />
         {/if}
       </button>
     {/if}

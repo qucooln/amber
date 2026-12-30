@@ -12,7 +12,8 @@ export function updateObject(target: any, source: any): boolean {
       continue;
     }
     const isDate = target[key] instanceof Date;
-    if (typeof target[key] === 'object' && !isDate) {
+    // A previously unpaired still has a null livePhotoVideoId. Replace it rather than recursing into null.
+    if (target[key] !== null && typeof target[key] === 'object' && !isDate) {
       updated ||= updateObject(target[key], source[key]);
     } else {
       if (target[key] !== source[key]) {

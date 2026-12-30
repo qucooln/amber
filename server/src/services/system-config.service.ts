@@ -16,7 +16,7 @@ import { BootstrapEventPriority } from 'src/enum.js';
 import type { ArgOf } from 'src/repositories/event.repository.js';
 import { Resource } from 'src/resource-paths.js';
 import { BaseService } from 'src/services/base.service.js';
-import { clearConfigCache, getConfigEnvName, isLocked } from 'src/utils/config.js';
+import { clearConfigCache, getConfigEnvName, isLocked, isUpstreamVersionField } from 'src/utils/config.js';
 import { toPlainObject } from 'src/utils/object.js';
 
 @Injectable()
@@ -53,7 +53,7 @@ export class SystemConfigService extends BaseService {
       envName: getConfigEnvName(key),
       value: get(config, key),
       sources: fields[key].sources,
-      isEditable: !isLocked(fields[key]),
+      isEditable: !isUpstreamVersionField(key) && !isLocked(fields[key]),
     }));
   }
 

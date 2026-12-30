@@ -1,13 +1,16 @@
 <script lang="ts">
   import { TimelineManager } from '#lib/managers/timeline-manager/timeline-manager.svelte.ts';
   import type { ScrubberMonth, ViewportTopMonth } from '#lib/managers/timeline-manager/types.ts';
+  import RulerFace from '#lib/n5/lens/RulerFace.svelte';
+  import { placeTitle } from '#lib/n5/library/photos-place.ts';
   import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
   import { getTabbable } from '#lib/utils/focus-util.ts';
   import { type ScrubberListener } from '#lib/utils/timeline-util.ts';
   import { Icon } from '@immich/ui';
   import { mdiPlay } from '@mdi/js';
   import { clamp } from 'lodash-es';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import { locale } from 'svelte-i18n';
   import { fade, fly } from 'svelte/transition';
 
   interface Props {
@@ -36,11 +39,19 @@
     startScrub?: ScrubberListener;
     /** Callback fired when scrubbing stops */
     stopScrub?: ScrubberListener;
+    // n5: what covers the top and the bottom of the scrubber (the photos page runs under its title and the tab bar)
+    insetTop?: number;
+    insetBottom?: number;
+    // n5: on a phone, a ruler (lib/n5/lens/RulerFace.svelte): the years down the right edge
+    // with where you are, always there; its pill is held and dragged (lit while scrolling, the whole edge is)
+    ruler?: boolean;
   }
 
   let {
     timelineTopOffset = 0,
     timelineBottomOffset = 0,
+    insetTop = 0,
+    insetBottom = 0,
     height = 0,
     timelineManager,
     timelineScrollPercent = 0,
@@ -52,7 +63,13 @@
     stopScrub = undefined,
 
     scrubberWidth = $bindable(),
+    ruler = false,
   }: Props = $props();
+
+  // n5: the ruler's pill held (the scrubber then takes the screen, as dragging; it moves from where it was, by as much
+  // as the finger: no jump to the finger)
+  let grabbing = $state(false);
+  let grabOffset = 0;
 
   let isHover = $state(false);
   let isDragging = $state(false);
@@ -71,17 +88,21 @@
   const MOBILE_WIDTH = 20;
   const DESKTOP_WIDTH = 60;
   const HOVER_DATE_HEIGHT = 31.75;
-  const PADDING_TOP = $derived(usingMobileDevice ? 25 : HOVER_DATE_HEIGHT);
-  const PADDING_BOTTOM = $derived(usingMobileDevice ? 25 : 10);
+  // n5: the ruler starts just under the title, ends just over the tab bar
+  const PADDING_TOP = $derived((ruler ? 12 : usingMobileDevice ? 25 : HOVER_DATE_HEIGHT) + insetTop);
+  const PADDING_BOTTOM = $derived((ruler ? 12 : usingMobileDevice ? 25 : 10) + insetBottom);
   const MIN_YEAR_LABEL_DISTANCE = 16;
   const MIN_DOT_DISTANCE = 8;
+  // n5: the ruler's width, and how close its years' numbers may come
+  const RULER_LABEL_GAP = 14;
 
   const width = $derived.by(() => {
-    if (isDragging) {
+    if (isDragging || grabbing) {
       return '100vw';
     }
     if (usingMobileDevice) {
-      if (timelineManager.scrolling) {
+      // n5: the ruler takes no finger until its pill is held (the pill's own box takes it, below)
+      if (timelineManager.scrolling && !ruler) {
         return MOBILE_WIDTH + 'px';
       }
       return '0px';
@@ -243,6 +264,62 @@
     return scrollSegment?.dateFormatted || '';
   });
 
+  // n5: the ruler: each year's number where its newest month starts, the pill where you are (under the finger while
+  // dragging), and the month there
+  // n5: a year's number at its end, where the year before it starts: it names what runs above it (the user: at
+  // its start, the next number down named the year still on the screen)
+  const rulerMarks = $derived.by(() => {
+    const ends: { year: number; y: number }[] = [];
+    let y = relativeTopOffset;
+    for (const segment of segments) {
+      y += segment.height;
+      const last = ends.at(-1);
+      if (last?.year === segment.year) {
+        last.y = y;
+      } else {
+        ends.push({ year: segment.year, y });
+      }
+    }
+    const marks: { key: number; label: string; y: number }[] = [];
+    for (const end of ends) {
+      if (marks.length === 0 || end.y - marks.at(-1)!.y >= RULER_LABEL_GAP) {
+        marks.push({ key: end.year, label: String(end.year), y: Math.min(end.y, toScrollY(1)) });
+      }
+    }
+    return marks;
+  });
+  const rulerKnob = $derived(isDragging ? hoverY : clamp(scrollY, 0, toScrollY(1)));
+  // n5: the ruler out of sight until wanted: its pill while the photos scroll and 3 s after their last
+  // move (to be taken; the timeline's own "scrolling" lasts a second of it), the track and the years only while the pill
+  // is held
+  const RULER_KNOB_MS = 2000;
+  const rulerHeld = $derived(isDragging || grabbing);
+  let rulerKnobShown = $state(false);
+  $effect(() => {
+    if (timelineManager.scrolling || rulerHeld) {
+      rulerKnobShown = true;
+      return;
+    }
+    const timer = setTimeout(() => (rulerKnobShown = false), RULER_KNOB_MS);
+    return () => clearTimeout(timer);
+  });
+  const rulerBubble = $derived.by(() => {
+    if (!isDragging) {
+      return;
+    }
+    let month: { year: number; month: number } | undefined | null;
+    if (isHoverOnPaddingTop || segmentDate === 'lead-in') {
+      month = segments.at(0);
+    } else if (isHoverOnPaddingBottom || segmentDate === 'lead-out') {
+      month = segments.at(-1);
+    } else {
+      month = segmentDate ?? scrollSegment;
+    }
+    return month
+      ? placeTitle({ level: 'all', year: month.year, month: month.month, count: 0 }, $locale ?? undefined)
+      : undefined;
+  });
+
   const findElementBestY = (elements: Element[], y: number, ...ids: string[]) => {
     if (ids.length === 0) {
       return undefined;
@@ -318,7 +395,7 @@
     const wasDragging = isDragging;
 
     isDragging = event.isDragging ?? isDragging;
-    clientY = event.clientY;
+    clientY = event.clientY - grabOffset;
 
     if (!scrollBar) {
       return;
@@ -370,6 +447,24 @@
     // desktop safari does not support this since Apple does not have desktop touch devices
     // eslint-disable-next-line tscompat/tscompat
     const elements = document.elementsFromPoint(touch.clientX, touch.clientY);
+    // n5: the ruler's pill held: the scrubber takes the screen first (its months are found under the finger), then
+    // the dragging starts from where the pill is
+    const handle = ruler && elements.find((element) => element instanceof HTMLElement && element.dataset.n5RulerHandle);
+    if (handle instanceof HTMLElement) {
+      const box = handle.getBoundingClientRect();
+      // eslint-disable-next-line tscompat/tscompat
+      const y = touch.clientY;
+      grabOffset = y - (box.top + box.height / 2);
+      grabbing = true;
+      isHover = true;
+      void tick().then(() => {
+        if (grabbing) {
+          handleMouseEvent({ clientY: y, isDragging: true });
+        }
+      });
+      return;
+    }
+    grabOffset = 0;
     const isHoverScrollbar =
       findElementBestY(elements, 0, 'scrubber', 'time-label', 'lead-in', 'lead-out') !== undefined;
 
@@ -384,13 +479,15 @@
     }
   };
   const onTouchEnd = () => {
+    grabbing = false;
     if (isHover) {
       isHover = false;
     }
     handleMouseEvent({
-      clientY,
+      clientY: clientY + grabOffset,
       isDragging: false,
     });
+    grabOffset = 0;
   };
   const onTouchMove = (event: TouchEvent) => {
     const touch = getTouch(event);
@@ -534,7 +631,24 @@
       {hoverLabel}
     </div>
   {/if}
-  {#if usingMobileDevice && ((timelineManager.scrolling && scrollHoverLabel) || isHover || isDragging)}
+  {#if ruler}
+    <RulerFace
+      top={PADDING_TOP}
+      length={toScrollY(1)}
+      marks={rulerMarks}
+      knob={rulerKnob}
+      bubble={rulerBubble}
+      shown={rulerKnobShown}
+      open={rulerHeld}
+    />
+    <!-- the pill, a finger's room around it (taken only while it is in sight) -->
+    <div
+      class="absolute inset-e-0 z-2 h-12 w-11 -translate-y-1/2 touch-none"
+      style:top="{PADDING_TOP + rulerKnob}px"
+      style:pointer-events={rulerKnobShown ? 'auto' : 'none'}
+      data-n5-ruler-handle="true"
+    ></div>
+  {:else if usingMobileDevice && ((timelineManager.scrolling && scrollHoverLabel) || isHover || isDragging)}
     <div
       id="time-label"
       class="w-8 rounded-s-full bg-immich-primary ps-2 text-white select-none hover:cursor-pointer dark:bg-gray-600"

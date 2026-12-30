@@ -42,6 +42,7 @@ RUN mise --cd /usr/src/app/native install --locked rust conda:nasm
 FROM builder AS native
 
 ARG TARGETPLATFORM
+ARG CARGO_BUILD_JOBS
 
 COPY --from=rust /usr/local/rustup /usr/local/rustup
 COPY --from=rust /usr/local/cargo /usr/local/cargo
@@ -129,6 +130,13 @@ COPY --from=cli /output/cli-pruned ./cli
 COPY --from=plugins /usr/src/app/packages/plugin-core/dist /build/plugins/immich-plugin-core/dist
 COPY --from=plugins /usr/src/app/packages/plugin-core/manifest.json /build/plugins/immich-plugin-core/manifest.json
 RUN ln -s ../../cli/bin/immich server/bin/immich
+# n5: jellyfin-ffmpeg 8 (Mesa 26) fixes scale_vaapi hanging on some AMD integrated GPUs (immich#31933); the base image ships 7.1.
+# Put the .deb at server/n5/jellyfin-ffmpeg8.deb (git-ignored) before building; it is checked against the sha256 below.
+RUN --mount=type=bind,source=server/n5/jellyfin-ffmpeg8.deb,target=/tmp/jellyfin-ffmpeg8.deb \
+  echo "fbef9f81a53e175194e3f67832618a86111f7bd37197df21a5d748c34289f9c0  /tmp/jellyfin-ffmpeg8.deb" | sha256sum -c - && \
+  dpkg-deb -x /tmp/jellyfin-ffmpeg8.deb /tmp/jf8 && \
+  rm -rf /usr/lib/jellyfin-ffmpeg && mv /tmp/jf8/usr/lib/jellyfin-ffmpeg /usr/lib/jellyfin-ffmpeg && rm -rf /tmp/jf8 && \
+  /usr/lib/jellyfin-ffmpeg/ffmpeg -hide_banner -version | head -1 | grep -q '^ffmpeg version 8\.1\.3'
 COPY LICENSE /licenses/LICENSE.txt
 COPY LICENSE /LICENSE
 
@@ -140,14 +148,18 @@ ARG BUILD_SOURCE_REF
 ARG BUILD_SOURCE_COMMIT
 
 ENV IMMICH_BUILD=${BUILD_ID}
-ENV IMMICH_BUILD_URL=https://github.com/immich-app/immich/actions/runs/${BUILD_ID}
+LABEL org.opencontainers.image.title="Amber" \
+      org.opencontainers.image.source="https://github.com/qucooln/amber" \
+      org.opencontainers.image.revision="${BUILD_SOURCE_COMMIT}" \
+      org.opencontainers.image.version="${BUILD_ID}"
+ENV IMMICH_BUILD_URL=https://github.com/qucooln/amber/tree/${BUILD_SOURCE_COMMIT}
 ENV IMMICH_BUILD_IMAGE=${BUILD_IMAGE}
-ENV IMMICH_BUILD_IMAGE_URL=https://github.com/immich-app/immich/pkgs/container/immich-server
-ENV IMMICH_REPOSITORY=immich-app/immich
-ENV IMMICH_REPOSITORY_URL=https://github.com/immich-app/immich
+ENV IMMICH_BUILD_IMAGE_URL=https://github.com/qucooln/amber
+ENV IMMICH_REPOSITORY=qucooln/amber
+ENV IMMICH_REPOSITORY_URL=https://github.com/qucooln/amber
 ENV IMMICH_SOURCE_REF=${BUILD_SOURCE_REF}
 ENV IMMICH_SOURCE_COMMIT=${BUILD_SOURCE_COMMIT}
-ENV IMMICH_SOURCE_URL=https://github.com/immich-app/immich/commit/${BUILD_SOURCE_COMMIT}
+ENV IMMICH_SOURCE_URL=https://github.com/qucooln/amber/commit/${BUILD_SOURCE_COMMIT}
 
 COPY --from=ghcr.io/futo-org/backups/restic-proxy:v1.39.1@sha256:e795ae2d8ffd92c774d35ec6cc2a213c982be7e58969765dbf48c865ac9320a8 /usr/local/bin/restic-proxy /usr/local/bin/restic-proxy
 COPY --from=ghcr.io/futo-org/restic:0.19.1-futo.3@sha256:663297c5a713409a7ea86722f069f62014325e86f4d8255325e8d3682b434757 /usr/bin/restic /usr/local/bin/restic

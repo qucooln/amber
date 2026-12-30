@@ -8,14 +8,16 @@
   import SearchBar from '#lib/components/shared-components/search-bar/SearchBar.svelte';
   import SkipLink from '#lib/elements/SkipLink.svelte';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
+  import UploadMenu from '#lib/n5/UploadMenu.svelte';
+  import AmberLogo from '#lib/n5/brand/AmberLogo.svelte';
   import { createQuery } from '#lib/queries/client.ts';
   import { getNotificationsQuery } from '#lib/queries/notification.query.ts';
   import { Route } from '#lib/route.ts';
   import { getGlobalActions } from '#lib/services/app.service.ts';
   import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
   import { sidebarStore } from '#lib/stores/sidebar.svelte.ts';
-  import { ActionButton, Button, IconButton, Logo } from '@immich/ui';
-  import { mdiBellBadge, mdiBellOutline, mdiMagnify, mdiMenu, mdiTrayArrowUp } from '@mdi/js';
+  import { ActionButton, IconButton } from '@immich/ui';
+  import { mdiBellBadge, mdiBellOutline, mdiMagnify, mdiMenu } from '@mdi/js';
   import { t } from 'svelte-i18n';
   import { page } from '$app/state';
   import ThemeButton from '../ThemeButton.svelte';
@@ -70,7 +72,8 @@
         class="sidebar:hidden"
       />
       <a data-sveltekit-preload-data="hover" href={Route.photos()}>
-        <Logo variant={mediaQueryManager.isFullSidebar ? 'inline' : 'icon'} class="max-md:h-12" />
+        <!-- n5: the Amber logo (the admin area keeps Immich's bar) -->
+        <AmberLogo variant={mediaQueryManager.isFullSidebar ? 'inline' : 'icon'} class="max-md:h-12" />
       </a>
     </div>
     <div class="flex justify-between gap-4 pe-6 lg:gap-8">
@@ -92,27 +95,8 @@
         />
 
         {#if !page.url.pathname.includes('/admin') && onUploadClick}
-          <Button
-            leadingIcon={mdiTrayArrowUp}
-            onclick={onUploadClick}
-            class="hidden lg:flex"
-            variant="ghost"
-            size="medium"
-            color="secondary"
-          >
-            {$t('upload')}
-          </Button>
-          <IconButton
-            color="secondary"
-            shape="round"
-            variant="ghost"
-            size="medium"
-            onclick={onUploadClick}
-            title={$t('upload')}
-            aria-label={$t('upload')}
-            icon={mdiTrayArrowUp}
-            class="lg:hidden"
-          />
+          <!-- n5: upload files, or import a memory card -->
+          <UploadMenu {onUploadClick} />
         {/if}
 
         <ThemeButton />

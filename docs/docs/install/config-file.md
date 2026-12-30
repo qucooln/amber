@@ -4,6 +4,8 @@ sidebar_position: 100
 
 # Config file
 
+Amber ignores legacy `newVersionCheck` values. Upstream release checks remain disabled.
+
 A config file can be provided as an alternative to the UI configuration.
 
 The config file does not need to include all keys from the below example. Immich builds its configuration in layers, and each layer overrides the ones before it, one property at a time:
@@ -184,7 +186,7 @@ The default configuration looks like this:
     }
   },
   "newVersionCheck": {
-    "enabled": true
+    "enabled": false
   },
   "nightlyTasks": {
     "clusterNewFaces": true,

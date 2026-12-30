@@ -15,7 +15,7 @@ describe('/system-config', () => {
   });
 
   describe('PUT /system-config', () => {
-    it('should always return the new config', async () => {
+    it('keeps upstream version checks disabled even when a legacy client enables them', async () => {
       const config = await getSystemConfig(admin.accessToken);
 
       const response1 = await request(app)
@@ -32,7 +32,9 @@ describe('/system-config', () => {
         .send({ ...config, newVersionCheck: { enabled: true, channel: 'stable' } });
 
       expect(response2.status).toBe(200);
-      expect(response2.body).toEqual({ ...config, newVersionCheck: { enabled: true, channel: 'stable' } });
+      expect(response2.body).toEqual(response1.body);
+      const saved = await getSystemConfig(admin.accessToken);
+      expect(saved.newVersionCheck.enabled).toBe(false);
     });
 
     it('should reject an invalid config entry', async () => {

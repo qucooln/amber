@@ -4,6 +4,12 @@ type LayoutOptions = {
   headerHeight: number;
   rowHeight: number;
   gap: number;
+  // n5: the phone timeline in equal squares
+  squareGrid: boolean;
+  // n5: their size on a computer (the collections' pages)
+  squareSize: number | undefined;
+  // n5: the month level of the new photos page (a whole month in five columns under a month title)
+  monthGrid: boolean;
 };
 export abstract class VirtualScrollManager {
   topSectionHeight = $state(0);
@@ -22,6 +28,9 @@ export abstract class VirtualScrollManager {
   #rowHeight = $state(235);
   #headerHeight = $state(48);
   #gap = $state(12);
+  #squareGrid = $state(false);
+  #squareSize = $state<number | undefined>(undefined);
+  #monthGrid = $state(false);
   #scrolling = $state(false);
   #suspendTransitions = $state(false);
   #resetScrolling = debounce(() => (this.#scrolling = false), 1000);
@@ -31,6 +40,8 @@ export abstract class VirtualScrollManager {
     heightTolerance: 0.5,
     rowHeight: this.#rowHeight,
     rowWidth: Math.floor(this.viewportWidth),
+    squareGrid: this.#squareGrid,
+    squareSize: this.#squareSize,
   });
 
   constructor() {
@@ -43,6 +54,10 @@ export abstract class VirtualScrollManager {
 
   get justifiedLayoutOptions() {
     return this.#justifiedLayoutOptions;
+  }
+
+  get monthGrid() {
+    return this.#monthGrid;
   }
 
   get maxScrollPercent() {
@@ -142,12 +157,29 @@ export abstract class VirtualScrollManager {
 
   protected updateViewportGeometry(_: boolean) {}
 
-  setLayoutOptions({ headerHeight = 48, rowHeight = 235, gap = 12 }: Partial<LayoutOptions> = {}) {
+  setLayoutOptions({
+    headerHeight = 48,
+    rowHeight = 235,
+    gap = 12,
+    squareGrid = false,
+    squareSize = undefined,
+    monthGrid = false,
+  }: Partial<LayoutOptions> = {}) {
     let changed = false;
     changed ||= this.#setHeaderHeight(headerHeight);
     changed ||= this.#setGap(gap);
     changed ||= this.#setRowHeight(rowHeight);
+    // n5: set apart, so it is applied even when an option above already changed
+    const squareGridChanged =
+      this.#squareGrid !== squareGrid || this.#squareSize !== squareSize || this.#monthGrid !== monthGrid;
+    this.#squareGrid = squareGrid;
+    this.#squareSize = squareSize;
+    this.#monthGrid = monthGrid;
+    changed ||= squareGridChanged;
     if (changed) {
+      // n5: as on a resize, the photos jump to their new places: animating them (the flip, the scale out of the ones
+      // that leave) caught the ones leaving half way, left over the new layout
+      this.suspendTransitions = true;
       this.refreshLayout();
     }
   }

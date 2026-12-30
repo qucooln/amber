@@ -1,5 +1,5 @@
 import { defaultLang } from '#lib/constants.ts';
-import { convertBCP47, getPreferredLocale } from '#lib/utils/i18n.ts';
+import { convertBCP47, getPreferredLocale, normalizeLanguage } from '#lib/utils/i18n.ts';
 import { persisted } from 'svelte-persisted-store';
 import { derived } from 'svelte/store';
 import { browser } from '$app/env';
@@ -18,7 +18,7 @@ export const locale = derived(localeSetting, (value) => (value === 'default' ? b
 const preferredLocale = browser ? getPreferredLocale() : undefined;
 export const lang = persisted<string>('lang', preferredLocale || defaultLang.code, {
   serializer: {
-    parse: (text) => convertBCP47(text),
+    parse: normalizeLanguage,
     stringify: (object = '') => object,
   },
 });

@@ -1,10 +1,8 @@
 <script lang="ts">
   import ActionMenuItem from '#lib/components/ActionMenuItem.svelte';
   import OnEvents from '#lib/components/OnEvents.svelte';
-  import ControlAppBar from '#lib/components/shared-components/ControlAppBar.svelte';
   import ButtonContextMenu from '#lib/components/shared-components/context-menu/ButtonContextMenu.svelte';
   import GalleryViewer from '#lib/components/shared-components/gallery-viewer/GalleryViewer.svelte';
-  import SearchBar from '#lib/components/shared-components/search-bar/SearchBar.svelte';
   import AssetSelectControlBar from '#lib/components/timeline/AssetSelectControlBar.svelte';
   import DeleteAssetsAction from '#lib/components/timeline/actions/DeleteAssetsAction.svelte';
   import DownloadAction from '#lib/components/timeline/actions/DownloadAction.svelte';
@@ -13,6 +11,14 @@
   import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
   import { searchManager } from '#lib/managers/search-manager.svelte.ts';
   import type { TimelineAsset, Viewport } from '#lib/managers/timeline-manager/types.ts';
+  import FootageSearchGroup from '#lib/n5/footage/FootageSearchGroup.svelte';
+  import LibraryBadge from '#lib/n5/library/LibraryBadge.svelte';
+  import SearchHome from '#lib/n5/search/SearchHome.svelte';
+  import SearchTopBar from '#lib/n5/search/SearchTopBar.svelte';
+  import PageHeader from '#lib/n5/shell/PageHeader.svelte';
+  import { isInLibrary } from '#lib/n5/shell/nav-model.ts';
+  import PhotoAction from '#lib/n5/theme/PhotoAction.svelte';
+  import PhotoButton from '#lib/n5/theme/PhotoButton.svelte';
   import { createInfiniteQuery, createPreloadedQuery, queryClient } from '#lib/queries/client.ts';
   import { getUserConfigQuery } from '#lib/queries/config-user.query.ts';
   import { getPersonQuery } from '#lib/queries/person.query.ts';
@@ -31,8 +37,8 @@
     type MetadataSearchDto,
     type SmartSearchDto,
   } from '@immich/sdk';
-  import { ActionButton, CommandPaletteDefaultProvider, Icon, IconButton, LoadingSpinner } from '@immich/ui';
-  import { mdiArrowLeft, mdiClose, mdiDotsVertical, mdiImageOffOutline, mdiSelectAll } from '@mdi/js';
+  import { CommandPaletteDefaultProvider, Icon, LoadingSpinner } from '@immich/ui';
+  import { mdiClose, mdiDotsVertical, mdiImageOffOutline, mdiSelectAll } from '@mdi/js';
   import { onMount, tick } from 'svelte';
   import { t } from 'svelte-i18n';
   import { afterNavigate, goto } from '$app/navigation';
@@ -57,12 +63,18 @@
   let terms = $derived<SearchTerms>(searchQuery ? JSON.parse(searchQuery) : {});
   let searchTermKeys = $derived(getObjectKeys(terms));
 
+  // n5: a place opened on the collections tab is a page under it: its name as the title and «‹ back», not the
+  // search bar and its filters (the same search from the photos' search keeps them)
+  const inLibrary = $derived(isInLibrary(page.url.searchParams));
+  const placeName = $derived(terms.city ?? terms.state ?? terms.country ?? '');
+
   const isSmartSearch = $derived(('query' in terms || 'queryAssetId' in terms) && config.machineLearning.clip.enabled);
   const searchDto = $derived({ withExif: true, visibility: AssetVisibility.Timeline, ...terms });
   const searchOptions = $derived(
     isSmartSearch ? searchSmartQuery({ ...searchDto, language: $lang }) : searchAssetsQuery(searchDto),
   );
-  const resultsQuery = createInfiniteQuery(() => searchOptions);
+  // Keep the empty search landing page separate from the unfiltered library.
+  const resultsQuery = createInfiniteQuery(() => ({ ...searchOptions, enabled: searchTermKeys.length > 0 }));
   const searchResultAssets = $derived(resultsQuery.data?.pages.flatMap(({ assets }) => assets.items) ?? []);
 
   const loadNextPage = () => {
@@ -242,22 +254,23 @@
 <svelte:window bind:scrollY />
 <OnEvents {onAlbumAddAssets} {onAssetsArchive} {onAssetsUnarchive} {onAssetsUpdate} />
 
-{#if searchTermKeys.length > 0}
-  <section id="search-chips" class="mx-auto mt-24 w-full max-w-7xl px-4 sm:px-8 lg:px-12">
-    <div class="flex w-full flex-wrap place-content-center place-items-center gap-2.5 sm:gap-3">
+{#if inLibrary}
+  <div class="pt-[env(safe-area-inset-top)]" data-n5-search-place><PageHeader title={placeName} /></div>
+{:else if searchTermKeys.length > 0}
+  <!-- n5 (Amber): the active filters as chips in the theme color (it marks state), under the search bar -->
+  <section id="search-chips" class="w-full px-4 pt-[calc(4.75rem+env(safe-area-inset-top))] md:px-6">
+    <div class="flex w-full flex-wrap items-center gap-2">
       {#each searchTermKeys as searchKey (searchKey)}
         {const value = $derived(terms[searchKey])}
         <div
-          class="inline-flex max-w-full items-center rounded-full bg-primary/10 py-1 ps-1 pe-1 text-xs text-primary ring-1 ring-primary/15 transition-shadow hover:ring-primary/25 dark:bg-immich-dark-primary/15 dark:text-immich-dark-primary dark:ring-immich-dark-primary/20 dark:hover:ring-immich-dark-primary/30"
+          class="inline-flex h-9 max-w-full items-center rounded-[10px] border border-n5-accent-line bg-n5-accent-bg ps-3 pe-0.5 text-[13.5px] text-n5-accent-text"
         >
-          <span
-            class="shrink-0 rounded-full bg-primary px-3 py-1.5 font-medium text-light dark:bg-immich-dark-primary dark:text-immich-dark-gray"
-          >
+          <span class="shrink-0">
             {getHumanReadableSearchKey(searchKey as keyof SearchTerms)}
           </span>
 
           {#if value !== true}
-            <span class="max-w-[min(36rem,55vw)] min-w-0 truncate px-3 py-1.5 text-immich-fg dark:text-immich-dark-fg">
+            <span class="max-w-[min(36rem,55vw)] min-w-0 truncate ps-1.5 before:pe-1.5 before:content-['·']">
               {#if (searchKey === 'takenAfter' || searchKey === 'takenBefore') && typeof value === 'string'}
                 {getHumanReadableDate(value)}
               {:else if searchKey === 'personIds' && Array.isArray(value)}
@@ -280,7 +293,7 @@
 
           <button
             type="button"
-            class="ms-0.5 flex size-7 shrink-0 items-center justify-center rounded-full text-primary outline-offset-2 outline-immich-primary transition-colors hover:bg-primary/15 focus-visible:outline-2 dark:text-immich-dark-primary dark:outline-immich-dark-primary dark:hover:bg-immich-dark-primary/20"
+            class="ms-1 flex size-8 shrink-0 items-center justify-center rounded-lg outline-offset-2 outline-n5-accent transition-colors hover:bg-n5-accent-bg focus-visible:outline-2"
             aria-label={$t('remove_filter')}
             title={$t('remove_filter')}
             onclick={() => removeFilter(searchKey)}
@@ -293,14 +306,21 @@
   </section>
 {/if}
 
+{#if searchTermKeys.length === 0}
+  <div class="pt-[calc(4rem+env(safe-area-inset-top))]"><SearchHome /></div>
+{/if}
+
+<!-- n5: footage matching the same words, above the photos (the photo results load more as you scroll) -->
+<FootageSearchGroup query={terms.query ?? terms.originalFileName} />
+
 <section
-  class={['m-4 mb-12 max-h-screen bg-immich-bg dark:bg-immich-dark-bg', searchTermKeys.length === 0 && 'mt-24']}
+  class="m-4 mb-12 max-h-screen pb-16 md:pb-0"
   bind:clientHeight={viewport.height}
   bind:clientWidth={viewport.width}
   bind:this={searchResultsElement}
 >
   <section id="search-content">
-    {#if searchResultAssets.length > 0}
+    {#if searchTermKeys.length > 0 && searchResultAssets.length > 0}
       <GalleryViewer
         assets={searchResultAssets}
         assetInteraction={assetMultiSelectManager}
@@ -311,8 +331,16 @@
         onAssetChange={replaceResult}
         onAssetRemove={(id) => removeResults([id])}
         slidingWindowOffset={searchResultsElement.offsetTop}
-      />
-    {:else if !resultsQuery.isLoading}
+      >
+        <!-- n5: the camera at the bottom left of each thumbnail -->
+        {#snippet thumbnailOverlay(asset)}
+          <LibraryBadge
+            assetId={asset.id}
+            icons={(asset.isFavorite ? 1 : 0) + (asset.visibility === AssetVisibility.Archive ? 1 : 0)}
+          />
+        {/snippet}
+      </GalleryViewer>
+    {:else if !resultsQuery.isLoading && searchTermKeys.length > 0}
       <div class="flex min-h-[calc(66vh-11rem)] w-full place-content-center items-center dark:text-white">
         <div class="flex flex-col content-center items-center text-center">
           <Icon icon={mdiImageOffOutline} size="3.5em" />
@@ -336,19 +364,12 @@
           {const Actions = $derived(getAssetBulkActions($t))}
           <CommandPaletteDefaultProvider name={$t('assets')} actions={Object.values(Actions)} />
 
-          <ActionButton action={Actions.CreateSharedLink} />
-          <IconButton
-            shape="round"
-            color="secondary"
-            variant="ghost"
-            aria-label={$t('select_all')}
-            icon={mdiSelectAll}
-            onclick={handleSelectAll}
-          />
-          <ActionButton action={Actions.AddToAlbum} />
+          <PhotoAction action={Actions.CreateSharedLink} />
+          <PhotoButton aria-label={$t('select_all')} icon={mdiSelectAll} onclick={handleSelectAll} />
+          <PhotoAction action={Actions.AddToAlbum} />
           {#if assetMultiSelectManager.isAllUserOwned}
-            <ActionButton action={Actions.Favorite} />
-            <ActionButton action={Actions.Unfavorite} />
+            <PhotoAction action={Actions.Favorite} />
+            <PhotoAction action={Actions.Unfavorite} />
 
             <ButtonContextMenu icon={mdiDotsVertical} title={$t('menu')}>
               <ActionMenuItem action={Actions.AddToAlbum} />
@@ -373,14 +394,8 @@
           {/if}
         </AssetSelectControlBar>
       </div>
-    {:else}
-      <div class="fixed inset-s-0 top-0 z-2 w-full">
-        <ControlAppBar onClose={() => goto(previousRoute)} backIcon={mdiArrowLeft}>
-          <div class="mx-auto w-full max-w-2xl pe-2">
-            <SearchBar grayTheme={false} />
-          </div>
-        </ControlAppBar>
-      </div>
+    {:else if !inLibrary}
+      <SearchTopBar back={previousRoute} />
     {/if}
   </section>
 </section>

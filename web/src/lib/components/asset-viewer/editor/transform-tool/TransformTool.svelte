@@ -1,5 +1,6 @@
 <script lang="ts">
   import { transformManager } from '#lib/managers/edit/transform-manager.svelte.ts';
+  import { n5t } from '#lib/n5/i18n.ts';
   import { Button, HStack, IconButton, shortcuts } from '@immich/ui';
   import { mdiFlipHorizontal, mdiFlipVertical, mdiRotateLeft, mdiRotateRight } from '@mdi/js';
   import { t } from 'svelte-i18n';
@@ -29,33 +30,15 @@
   let isRotated = $derived(transformManager.normalizedRotation % 180 !== 0);
 
   function rotatedRatio(ratio: AspectRatioOption): string {
-    if (ratio.value === 'free') {
+    if (ratio.value === 'free' || ratio.value === 'original') {
       return ratio.value;
     }
 
     if (isRotated) {
-      let [width, height] = ratio.value.split(':', 2);
+      const [width, height] = ratio.value.split(':', 2);
       return `${height}:${width}`;
     }
     return ratio.value;
-  }
-
-  function ratioSelected(ratio: AspectRatioOption): boolean {
-    const currentRatioRotated = rotatedRatio(ratio);
-
-    return transformManager.cropAspectRatio === currentRatioRotated;
-  }
-
-  function selectAspectRatio(ratio: AspectRatioOption) {
-    let appliedRatio;
-    if (ratio.value === 'original') {
-      const { width, height } = transformManager.cropImageSize;
-      appliedRatio = `${width}:${height}`;
-    } else {
-      appliedRatio = rotatedRatio(ratio);
-    }
-
-    transformManager.setAspectRatio(appliedRatio);
   }
 
   async function rotateImage(degrees: number) {
@@ -78,10 +61,12 @@
   <div class="mt-2 flex h-10 w-full items-center justify-between text-sm">
     <h2>{$t('editor_orientation')}</h2>
   </div>
-  <HStack>
+  <div data-n5-orientation class="flex items-center gap-2">
     <IconButton
       class="w-full"
       size="small"
+      data-n5-orient="rotate_left"
+      data-n5-caption={$n5t('n5_editor_rotate_left')}
       aria-label={$t('editor_rotate_left')}
       icon={mdiRotateLeft}
       onclick={() => rotateImage(-90)}
@@ -89,6 +74,8 @@
     <IconButton
       class="w-full"
       size="small"
+      data-n5-orient="rotate_right"
+      data-n5-caption={$n5t('n5_editor_rotate_right')}
       aria-label={$t('editor_rotate_right')}
       icon={mdiRotateRight}
       onclick={() => rotateImage(90)}
@@ -96,6 +83,8 @@
     <IconButton
       class="w-full"
       size="small"
+      data-n5-orient="flip_horizontal"
+      data-n5-caption={$t('editor_flip_horizontal')}
       aria-label={$t('editor_flip_horizontal')}
       icon={mdiFlipHorizontal}
       onclick={() => mirrorImage('horizontal')}
@@ -103,39 +92,42 @@
     <IconButton
       class="w-full"
       size="small"
+      data-n5-orient="flip_vertical"
+      data-n5-caption={$t('editor_flip_vertical')}
       aria-label={$t('editor_flip_vertical')}
       icon={mdiFlipVertical}
       onclick={() => mirrorImage('vertical')}
     />
-  </HStack>
+  </div>
 
   <div class="mt-6 flex h-10 w-full items-center justify-between text-sm">
     <h2>{$t('crop')}</h2>
   </div>
 
   <!-- Aspect Ratio Grid -->
-  <div class="mb-4 grid grid-cols-2">
+  <div data-n5-ratios class="mb-4 grid grid-cols-2">
     {#each aspectRatios as ratio (ratio.value)}
+      {const aspectRatio = $derived(rotatedRatio(ratio))}
+      {const selected = $derived(transformManager.cropAspectRatio === aspectRatio)}
       <HStack>
         <Button
           class="m-2 size-14"
           shape="round"
-          onclick={() => selectAspectRatio(ratio)}
+          onclick={() => transformManager.setAspectRatio(aspectRatio)}
+          aria-pressed={selected}
           aria-label={ratio.label}
-          color={ratioSelected(ratio) ? 'primary' : 'secondary'}
-          variant={ratioSelected(ratio) ? 'filled' : 'outline'}
+          color={selected ? 'primary' : 'secondary'}
+          variant={selected ? 'filled' : 'outline'}
         >
           {#if ratio.isFree}
             <!-- Free crop icon with dashed border -->
             <div
-              class="size-6 shrink-0 rounded-xs border-2 border-dashed {ratioSelected(ratio)
-                ? 'border-black'
-                : 'border-white'}"
+              class="size-6 shrink-0 rounded-xs border-2 border-dashed {selected ? 'border-black' : 'border-white'}"
             ></div>
           {:else}
             <!-- Aspect ratio box -->
             <div
-              class="shrink-0 rounded-xs border-2 {ratioSelected(ratio) ? 'border-black' : 'border-white'}"
+              class="shrink-0 rounded-xs border-2 {selected ? 'border-black' : 'border-white'}"
               style="width: {ratio.width}px; height: {ratio.height}px;"
             ></div>
           {/if}

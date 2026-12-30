@@ -3,9 +3,10 @@
   import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
   import { featureFlagsManager } from '#lib/managers/feature-flags-manager.svelte.ts';
   import AssetDeleteConfirmModal from '#lib/modals/AssetDeleteConfirmModal.svelte';
+  import PhotoButton from '#lib/n5/theme/PhotoButton.svelte';
   import { showDeleteModal } from '#lib/stores/preferences.store.ts';
   import { deleteAssets, type OnDelete, type OnUndoDelete } from '#lib/utils/actions.ts';
-  import { IconButton, modalManager } from '@immich/ui';
+  import { modalManager } from '@immich/ui';
   import { mdiDeleteForeverOutline, mdiDeleteOutline, mdiTimerSand } from '@mdi/js';
   import { t } from 'svelte-i18n';
 
@@ -42,21 +43,7 @@
 {#if menuItem}
   <MenuOption text={label} icon={mdiDeleteOutline} onClick={onAction} />
 {:else if loading}
-  <IconButton
-    shape="round"
-    color="secondary"
-    variant="ghost"
-    aria-label={$t('loading')}
-    icon={mdiTimerSand}
-    onclick={() => {}}
-  />
+  <PhotoButton aria-label={$t('loading')} icon={mdiTimerSand} disabled />
 {:else}
-  <IconButton
-    shape="round"
-    color="secondary"
-    variant="ghost"
-    aria-label={label}
-    icon={mdiDeleteForeverOutline}
-    onclick={onAction}
-  />
+  <PhotoButton aria-label={label} icon={mdiDeleteForeverOutline} onclick={onAction} />
 {/if}

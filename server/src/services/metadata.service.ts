@@ -9,6 +9,8 @@ import { join, parse } from 'node:path';
 import { StorageCore } from 'src/cores/storage.core.js';
 import { Asset, AssetFile } from 'src/database.js';
 import { OnEvent, OnJob } from 'src/decorators.js';
+import { mapAsset } from 'src/dtos/asset-response.dto.js';
+import type { AuthDto } from 'src/dtos/auth.dto.js';
 import {
   AssetFileType,
   AssetType,
@@ -22,6 +24,7 @@ import {
   QueueName,
   SourceType,
 } from 'src/enum.js';
+import { isInFootageRoot } from 'src/n5/footage-root.js';
 import type { ArgOf } from 'src/repositories/event.repository.js';
 import { ReverseGeocodeResult } from 'src/repositories/map.repository.js';
 import { ImmichTags } from 'src/repositories/metadata.repository.js';
@@ -194,13 +197,30 @@ export class MetadataService extends BaseService {
     }
 
     const [photoAsset, motionAsset] = asset.type === AssetType.Image ? [asset, match] : [match, asset];
-    await Promise.all([
+    const [photo] = await Promise.all([
       this.assetRepository.update({ id: photoAsset.id, livePhotoVideoId: motionAsset.id }),
       this.assetRepository.update({ id: motionAsset.id, visibility: AssetVisibility.Hidden }),
       this.albumRepository.removeAssetsFromAll([motionAsset.id]),
     ]);
 
     await this.eventRepository.emit('AssetHide', { assetId: motionAsset.id, userId: motionAsset.ownerId });
+
+    // n5: if the video arrived last, the photo may already be on screen without its Live badge.
+    // Reuse the update result and skip unchanged pairs on metadata rescans.
+    if (
+      asset.type === AssetType.Video &&
+      match.livePhotoVideoId !== motionAsset.id &&
+      photo &&
+      photo.ownerId === asset.ownerId &&
+      !photo.deletedAt &&
+      (photo.visibility === AssetVisibility.Timeline || photo.visibility === AssetVisibility.Archive)
+    ) {
+      this.websocketRepository.clientSend(
+        'on_asset_update',
+        photo.ownerId,
+        mapAsset(photo, { auth: { user: { id: photo.ownerId } } as AuthDto }),
+      );
+    }
   }
 
   private isOrientationSidewards(orientation: ExifOrientation | number): boolean {
@@ -490,6 +510,11 @@ export class MetadataService extends BaseService {
     const asset = await this.assetJobRepository.getForSidecarWriteJob(id);
     if (!asset) {
       return JobStatus.Failed;
+    }
+
+    // n5: no .xmp next to footage: the footage folder stays as shot (rating and notes are kept in the database)
+    if (isInFootageRoot(asset.originalPath)) {
+      return JobStatus.Skipped;
     }
 
     const lockedProperties = await this.assetJobRepository.getLockedPropertiesForMetadataExtraction(id);

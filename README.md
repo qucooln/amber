@@ -1,132 +1,91 @@
-<p align="center"> 
-  <br/>
-  <a href="https://opensource.org/license/agpl-v3"><img src="https://img.shields.io/badge/License-AGPL_v3-blue.svg?color=3F51B5&style=for-the-badge&label=License&logoColor=000000&labelColor=ececec" alt="License: AGPLv3"></a>
-  <a href="https://discord.immich.app">
-    <img src="https://img.shields.io/discord/979116623879368755.svg?label=Discord&logo=Discord&style=for-the-badge&logoColor=000000&labelColor=ececec" alt="Discord"/>
-  </a>
-  <br/>
-  <br/>
-</p>
+![Amber](docs/amber/cover.svg)
 
 <p align="center">
-  <picture>
-    <img
-      src="design/immich-logo-stacked-light.svg"
-      alt="Immich Logo"
-      width="300"
-    />
-  </picture>
+  <a href="docs/amber/README.en.md">English</a> ·
+  <a href="docs/amber/README.zh-Hant.md">繁體中文</a> ·
+  <a href="docker/amber/README.md#zh-cn">安装指南</a> ·
+  <a href="#时间线与年轮">时间线与年轮</a> ·
+  <a href="#搜索与筛选">搜索与筛选</a> ·
+  <a href="#导入与挑片">导入与挑片</a> ·
+  <a href="#动态屏保">动态屏保</a> ·
+  <a href="#移动端">移动端</a>
 </p>
-<h3 align="center">High performance self-hosted photo and video management solution</h3>
-<br/>
-<a href="https://immich.app">
-<img src="design/immich-screenshots.png" title="Main Screenshot">
-</a>
-<br/>
+
+**Amber** 是一款自托管的照片与视频管理应用，支持桌面和移动浏览器。原片保存在你自己的 NAS 或服务器上，语义搜索和人脸识别都可以在本地运行。
+
+Amber 基于 [Immich](https://github.com/immich-app/immich) 开发，提供年轮视图、相机存储卡导入、并排挑片和 Log 视频色彩还原等功能。
+
+> **0.3.0 预览版** 支持在 Linux x86_64 上用 Docker Compose [独立试装](docker/amber/README.md#zh-cn)。请用样片和全新目录，勿连接现有 Immich 数据库或照片库。地图和机器学习默认关闭，安装包不含模型镜像或权重。
+>
+> Amber 维护团队负责合并和验证上游变更。管理员按 Amber 发布说明升级，请勿直接换用 Immich 镜像。
+
+![Amber 桌面图库，左侧是相册目录，底部是时间轴，右侧汇总当前照片的色调、相机和地点](docs/amber/media/day.jpg)
+
+## 时间线与年轮
+
+你可以在**年轮、年、月、日**四种视图间直接切换。桌面版底部的时间轴显示每个月拍摄的照片和视频数量。拖选一段时间，即可查看这段时间内的所有素材。
+
+在年轮视图中，每一圈代表一年，由内向外按年份排列。开启「对齐月份」，不同年份的同一个月会排在同一方向，方便对比历年同期的照片。
 
 <p align="center">
-  <a href="readme_i18n/README_ca_ES.md">Català</a>
-  <a href="readme_i18n/README_es_ES.md">Español</a>
-  <a href="readme_i18n/README_fr_FR.md">Français</a>
-  <a href="readme_i18n/README_it_IT.md">Italiano</a>
-  <a href="readme_i18n/README_ja_JP.md">日本語</a>
-  <a href="readme_i18n/README_ko_KR.md">한국어</a>
-  <a href="readme_i18n/README_de_DE.md">Deutsch</a>
-  <a href="readme_i18n/README_nl_NL.md">Nederlands</a>
-  <a href="readme_i18n/README_tr_TR.md">Türkçe</a>
-  <a href="readme_i18n/README_zh_CN.md">简体中文</a>
-  <a href="readme_i18n/README_zh_TW.md">正體中文</a>
-  <a href="readme_i18n/README_uk_UA.md">Українська</a>
-  <a href="readme_i18n/README_ru_RU.md">Русский</a>
-  <a href="readme_i18n/README_bg_BG.md">Български</a>
-  <a href="readme_i18n/README_pl_PL.md">Polski</a>
-  <a href="readme_i18n/README_pt_BR.md">Português Brasileiro</a>
-  <a href="readme_i18n/README_sv_SE.md">Svenska</a>
-  <a href="readme_i18n/README_ar_JO.md">العربية</a>
-  <a href="readme_i18n/README_vi_VN.md">Tiếng Việt</a>
-  <a href="readme_i18n/README_th_TH.md">ภาษาไทย</a>
-  <a href="readme_i18n/README_ml_IN.md">മലയാളം</a>
+  <img src="docs/amber/media/years.webp" width="720" alt="年份网格切换为年轮，指针沿圆环移动时，圆心显示对应的照片预览">
 </p>
 
+鼠标悬停可暂停当前年轮，沿圈拖动可逐张预览。单击展开这一年，按住 `Shift` 单击可直接打开照片。
 
-> [!WARNING]
-> ⚠️ Always follow [3-2-1](https://www.backblaze.com/blog/the-3-2-1-backup-strategy/) backup plan for your precious photos and videos!
-> 
- 
+## 搜索与筛选
 
-> [!NOTE]
-> You can find the main documentation, including installation guides, at https://immich.app/.
+在桌面按 `⌘ K` 或 `Ctrl K`，输入「去年在巴黎拍的日落」。Amber 会将「去年」转换为日期范围，在图库中匹配地点「巴黎」，再用视觉模型查找画面中的「日落」。移除「巴黎」就能查看去年在各地拍摄的日落。
 
-## Links
+![图库上方的搜索面板，可按机型、分辨率、帧率、色彩、时长和日期筛选](docs/amber/media/filters.jpg)
 
-- [Documentation](https://docs.immich.app/)
-- [About](https://docs.immich.app/overview/introduction)
-- [Installation](https://docs.immich.app/install/requirements)
-- [Roadmap](https://immich.app/roadmap)
-- [Demo](#demo)
-- [Features](#features)
-- [Translations](https://docs.immich.app/developer/translations)
-- [Contributing](https://docs.immich.app/overview/support-the-project)
+- 给人物命名后，可以用**姓名、地点和日期**组合搜索。
+- 按**机型、分辨率、帧率、色彩和时长**筛选视频，例如只看某台相机拍摄的 4K 60 fps 片段。
+- 在侧栏「分布」中，将地点、机型、星级等条件保存为**规则合集**。之后导入的照片只要符合条件，就会自动加入合集。
 
-## Demo
+画面内容搜索需要启用机器学习并完成索引。中文检索需要支持中文的模型。
 
-Access the demo [here](https://demo.immich.app). For the mobile app, you can use `https://demo.immich.app` for the `Server Endpoint URL`.
+## 导入与挑片
 
-### Login credentials
+从相机存储卡导入照片和视频时，Amber 会先列出卡上的文件，默认勾选新素材。在同一标签页内切回图库，上传会在后台继续。
 
-| Email           | Password |
-| --------------- | -------- |
-| demo@immich.app | demo     |
+配对成功的**实况照片**（Live Photos）有独立标识，可以播放动态片段，也可以与普通视频分开筛选。
 
-## Features
+在桌面选中一组照片，按 `C` 进入挑片模式，按 `G` 可并排比较最多四张照片。
 
-| Features                                     | Mobile | Web |
-| :------------------------------------------- | ------ | --- |
-| Upload and view videos and photos            | Yes    | Yes |
-| Auto backup when the app is opened           | Yes    | N/A |
-| Prevent duplication of assets                | Yes    | Yes |
-| Selective album(s) for backup                | Yes    | N/A |
-| Download photos and videos to local device   | Yes    | Yes |
-| Multi-user support                           | Yes    | Yes |
-| Album and Shared albums                      | Yes    | Yes |
-| Scrubbable/draggable scrollbar               | Yes    | Yes |
-| Support raw formats                          | Yes    | Yes |
-| Metadata view (EXIF, map)                    | Yes    | Yes |
-| Search by metadata, objects, faces, and CLIP | Yes    | Yes |
-| Administrative functions (user management)   | No     | Yes |
-| Background backup                            | Yes    | N/A |
-| Virtual scroll                               | Yes    | Yes |
-| OAuth support                                | Yes    | Yes |
-| API Keys                                     | N/A    | Yes |
-| LivePhoto/MotionPhoto backup and playback    | Yes    | Yes |
-| Support 360 degree image display             | No     | Yes |
-| User-defined storage structure               | Yes    | Yes |
-| Public Sharing                               | Yes    | Yes |
-| Archive and Favorites                        | Yes    | Yes |
-| Global Map                                   | Yes    | Yes |
-| Partner Sharing                              | Yes    | Yes |
-| Facial recognition and clustering            | Yes    | Yes |
-| Memories (x years ago)                       | Yes    | Yes |
-| Offline support                              | Yes    | No  |
-| Read-only gallery                            | Yes    | Yes |
-| Stacked Photos                               | Yes    | Yes |
-| Tags                                         | No     | Yes |
-| Folder View                                  | Yes    | Yes |
+![挑片模式下的大图预览、底部胶片条和标记工具](docs/amber/media/cull.jpg)
 
-## Translations
+| 操作 | 快捷键 |
+| --- | --- |
+| 上一张、下一张 | `←`、`→` |
+| 保留、淘汰、清除标记 | `P`、`X`、`U` |
+| 评星、清除星级 | `1`–`5`、`0` |
 
-Read more about translations [here](https://docs.immich.app/developer/translations).
+「淘汰」只添加标记，原片仍保留在图库中。选好的照片和视频可以加入相册，也可以导出到**剪辑项目**。导出时，Amber 会将原片复制到项目文件夹并校验副本。
 
-<a href="https://hosted.weblate.org/engage/immich/">
-<img src="https://hosted.weblate.org/widget/immich/immich/multi-auto.svg" alt="Translation status" />
-</a>
+## 动态屏保
 
-## Repository activity
+在年轮视图中打开「屏保」，按相册、日期、收藏或媒体类型选择播放范围，也可以逐项选择照片和视频。两种布局共用同一组素材。
 
-![Activities](https://repobeats.axiom.co/api/embed/9e86d9dc3ddd137161f2f6d2e758d7863b1789cb.svg "Repobeats analytics image")
+![年轮屏保，2018 至 2026 年的照片组成九圈，中央显示当前照片，两侧按横竖构图排列](docs/amber/media/screensaver.jpg)
 
-## Contributors
+- **年轮**（`1`）在圆心展示当前照片，对应的缩略图在环上高亮。两侧的照片各自缓慢平移或缩放。
+- **照片墙**（`2`）根据横竖构图自动排版，多段视频可以同时静音播放。
 
-<a href="https://github.com/immich-app/immich/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=immich-app/immich" width="100%"/>
-</a>
+播放 DJI D-Log 和 Apple Log 视频时，屏保会应用已配置的色彩查找表（LUT）。未配置时使用内置色彩转换，原文件保持不变。
+
+## 移动端
+
+用手机浏览器打开 Amber，拖动时间标尺定位日期，左右滑动切换照片。上滑可查看拍摄时间、地点、机型、镜头和曝光参数。
+
+<p align="center">
+  <img src="docs/amber/media/phone.jpg" width="30%" alt="按日期分组的手机图库和右侧时间标尺">
+  <img src="docs/amber/media/phone-view.jpg" width="30%" alt="手机上的单张照片预览">
+  <img src="docs/amber/media/phone-info.jpg" width="30%" alt="照片详情中的拍摄参数、地点和文件信息">
+</p>
+
+---
+
+Amber 独立维护，采用 [AGPL-3.0](LICENSE) 许可证。感谢 [Immich](https://github.com/immich-app/immich) 社区的贡献。
+
+[剪辑项目目录](docs/amber/project-folders.md) · [开发环境配置](docs/docs/developer/setup.md#server-and-web-apps) · [版本说明](docs/amber/development.md) · [示例图库与摄影署名](docs/amber/media/credits.md)

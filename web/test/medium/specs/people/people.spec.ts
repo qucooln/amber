@@ -26,10 +26,14 @@ for (const { name, route } of thumbnailPages) {
     const alice = factory.person({ name: 'Alice' });
     data.addPeople(alice);
     await page.goto(route(alice));
-    await expect(app.people.thumbnail('Alice')).toHaveAttribute('src', /updatedAt=2025-01-01/);
+    const thumbnail =
+      name === 'explore'
+        ? page.locator('[data-n5-explore-people]').getByRole('link', { name: alice.name, exact: true }).locator('img')
+        : app.people.thumbnail(alice.name);
+    await expect(thumbnail).toHaveAttribute('src', /updatedAt=2025-01-01/);
 
     api.emit('on_person_thumbnail', alice.id);
 
-    await expect(app.people.thumbnail('Alice')).not.toHaveAttribute('src', /updatedAt=2025-01-01/);
+    await expect(thumbnail).not.toHaveAttribute('src', /updatedAt=2025-01-01/);
   });
 }

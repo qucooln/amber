@@ -87,7 +87,7 @@ test('cancelling the asset picker keeps the new album', async ({ page, data, api
   data.addTimeline({ years: 1 });
   await page.goto(Route.albums());
 
-  await app.albums.createAlbumButton.click();
+  await app.albums.createAlbum();
   await page.waitForURL(/\/albums\/[0-9a-f-]+/);
   expect(api.createAlbum).toHaveBeenCalled();
 
@@ -108,7 +108,7 @@ test('removing an asset updates the summary and closes the gap in the timeline',
   const album = factory.album();
   data.addAlbums(album).addToAlbum(album.id, [first, second]);
   await page.goto(Route.viewAlbum({ id: album.id }));
-  await expect(app.album.summary).toContainText('Jun 10 – 20, 2026');
+  await expect(app.album.summary).toContainText('2026/6/10 – 6/20');
   const firstPosition = await app.timeline.position(first);
 
   await app.timeline.select(first);
@@ -121,7 +121,7 @@ test('removing an asset updates the summary and closes the gap in the timeline',
 
   await expect(app.timeline.thumbnail(first)).toHaveCount(0);
   await expect.poll(() => app.timeline.position(second)).toEqual(firstPosition);
-  await expect(app.album.summary).toContainText('Jun 10, 2026');
+  await expect(app.album.summary).toContainText('2026/6/10');
   expect(api.removeAssetFromAlbum).toHaveBeenCalledWith({ params: { id: album.id }, body: { ids: [first.id] } });
 });
 
@@ -134,7 +134,7 @@ test('map stays open after viewing an asset from a marker and going back', async
   data.addAlbums(album).addToAlbum(album.id, [asset]);
   await page.goto(Route.viewAlbum({ id: album.id }));
 
-  await app.album.mapButton.click();
+  await app.album.openMap();
   await expect(app.album.mapDialog).toBeVisible();
   await app.album.mapMarkers.first().click({ force: true });
 

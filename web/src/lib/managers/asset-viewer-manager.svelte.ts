@@ -2,6 +2,7 @@ import { authManager } from '#lib/managers/auth-manager.svelte.ts';
 import { userPreferencesManager } from '#lib/managers/user-preferences-manager.svelte.ts';
 import { getAssetInfoQuery } from '#lib/queries/asset.query.ts';
 import { queryClient } from '#lib/queries/client.ts';
+import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
 import type { ImageLoaderStatus } from '#lib/utils/adaptive-image-loader.svelte.ts';
 import { canCopyImageToClipboard } from '#lib/utils/asset-utils.ts';
 import { BaseEventManager } from '#lib/utils/base-event-manager.svelte.ts';
@@ -52,6 +53,10 @@ class AssetViewerManager extends BaseEventManager<Events> {
     const loadingOriginal = this.zoom > 1 && quality.original !== 'success';
     return !previewOrOriginalReady || loadingOriginal;
   });
+  // A choice belongs to one viewing, including all the photos stepped through in it.
+  // Keep a phone sheet independent of the desktop panel, even on a resize.
+  #desktopDetails = $state<boolean>();
+  #phoneDetails = $state(false);
   isShowActivityPanel = $state(false);
   isPlayingMotionPhoto = $state(false);
   isShowEditor = $state(false);
@@ -76,7 +81,10 @@ class AssetViewerManager extends BaseEventManager<Events> {
   }
 
   get isShowDetailPanel() {
-    return userPreferencesManager.showDetailPanel;
+    if (this.isShowActivityPanel) {
+      return false;
+    }
+    return mediaQueryManager.maxMd ? this.#phoneDetails : (this.#desktopDetails ?? !authManager.isSharedLink);
   }
 
   get isShowAssetPath() {
@@ -122,7 +130,11 @@ class AssetViewerManager extends BaseEventManager<Events> {
   }
 
   private set isShowDetailPanel(value: boolean) {
-    userPreferencesManager.showDetailPanel = value;
+    if (mediaQueryManager.maxMd) {
+      this.#phoneDetails = value;
+    } else {
+      this.#desktopDetails = value;
+    }
   }
 
   private set isShowAssetPath(value: boolean) {
@@ -220,6 +232,9 @@ class AssetViewerManager extends BaseEventManager<Events> {
   }
 
   resetPanelState() {
+    this.#desktopDetails = undefined;
+    this.#phoneDetails = false;
+    this.closeActivityPanel();
     this.closeEditor();
     this.closeFaceEditMode();
     this.closeEditFacesPanel();

@@ -125,6 +125,7 @@ export const zoomImageAction = (options?: { zoomTarget?: HTMLElement }) => (node
 
   node.style.overflow = 'visible';
   node.style.touchAction = 'none';
+  node.dataset.n5Zoom = '';
 
   const unsubscribes = untrack(() => [
     assetViewerManager.on({ ZoomChange: (state) => zoomInstance.setState(state) }),

@@ -6,6 +6,8 @@
   import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
   import type { Viewport } from '#lib/managers/timeline-manager/types.ts';
+  import AmberLogo from '#lib/n5/brand/AmberLogo.svelte';
+  import PhotoButton from '#lib/n5/theme/PhotoButton.svelte';
   import { getAssetInfoQuery } from '#lib/queries/asset.query.ts';
   import { createQuery } from '#lib/queries/client.ts';
   import { Route } from '#lib/route.ts';
@@ -17,7 +19,7 @@
   import { handleError } from '#lib/utils/handle-error.ts';
   import { toTimelineAsset } from '#lib/utils/timeline-util.ts';
   import { type SharedLinkResponseDto } from '@immich/sdk';
-  import { IconButton, Logo, toastManager } from '@immich/ui';
+  import { IconButton, toastManager } from '@immich/ui';
   import { mdiDownload, mdiFileImagePlusOutline, mdiSelectAll } from '@mdi/js';
   import { t } from 'svelte-i18n';
   import { goto } from '$app/navigation';
@@ -90,14 +92,7 @@
   <header class="fixed inset-s-0 top-0 w-full">
     {#if assetMultiSelectManager.selectionActive}
       <AssetSelectControlBar>
-        <IconButton
-          shape="round"
-          color="secondary"
-          variant="ghost"
-          aria-label={$t('select_all')}
-          icon={mdiSelectAll}
-          onclick={handleSelectAll}
-        />
+        <PhotoButton aria-label={$t('select_all')} icon={mdiSelectAll} onclick={handleSelectAll} />
         {#if sharedLink?.allowDownload}
           <DownloadAction filename="immich-shared" />
         {/if}
@@ -109,7 +104,7 @@
       <ControlAppBar>
         {#snippet leading()}
           <a data-sveltekit-preload-data="hover" class="ms-4" href="/">
-            <Logo variant={mediaQueryManager.maxMd ? 'icon' : 'inline'} class="min-w-10" />
+            <AmberLogo variant={mediaQueryManager.maxMd ? 'icon' : 'inline'} class="min-w-10" />
           </a>
         {/snippet}
 

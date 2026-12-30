@@ -701,22 +701,23 @@ export const utils = {
   },
 
   async poll<T>(cb: () => Promise<T>, validate: (value: T) => boolean, map?: (value: T) => any) {
-    let timeout = 0;
-    while (true) {
+    const deadline = Date.now() + 45_000;
+    let lastError: unknown;
+    do {
+      let data: T;
       try {
-        const data = await cb();
-        if (validate(data)) {
-          return map ? map(data) : data;
-        }
-        timeout++;
-        if (timeout >= 10) {
-          throw 'Could not clean up test.';
-        }
-        await new Promise((resolve) => setTimeout(resolve, 5e2));
-      } catch {
-        // no-op
+        data = await cb();
+      } catch (error) {
+        lastError = error;
+        await setAsyncTimeout(500);
+        continue;
       }
-    }
+      if (validate(data)) {
+        return map ? map(data) : data;
+      }
+      await setAsyncTimeout(500);
+    } while (Date.now() < deadline);
+    throw new Error('Timed out waiting for the expected server state after 45 seconds', { cause: lastError });
   },
 };
 

@@ -5,12 +5,13 @@
   import ThemeButton from '#lib/components/shared-components/ThemeButton.svelte';
   import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
+  import AmberLogo from '#lib/n5/brand/AmberLogo.svelte';
   import { createMutation } from '#lib/queries/client.ts';
   import { sharedLinkLoginMutation } from '#lib/queries/shared-link.query.ts';
   import { setSharedLink } from '#lib/utils.ts';
   import { navigate } from '#lib/utils/navigation.ts';
   import { SharedLinkType, type AssetResponseDto, type SharedLinkResponseDto } from '@immich/sdk';
-  import { Button, Logo, PasswordInput } from '@immich/ui';
+  import { Button, PasswordInput } from '@immich/ui';
   import { onDestroy, tick } from 'svelte';
   import { t } from 'svelte-i18n';
 
@@ -45,7 +46,7 @@
     sharedLink = link;
     setSharedLink(link);
     passwordRequired = false;
-    title = (link.album ? link.album.albumName : $t('public_share')) + ' - Immich';
+    title = link.album ? link.album.albumName : $t('public_share');
     await tick();
     await navigate(
       { targetRoute: 'current', assetId: null, assetGridRouteSearchParams: assetViewerManager.gridScrollTarget },
@@ -64,7 +65,7 @@
 </script>
 
 <svelte:head>
-  <title>{title}</title>
+  <title>{title} - Amber</title>
 </svelte:head>
 {#if passwordRequired}
   <main
@@ -87,7 +88,7 @@
     <ControlAppBar>
       {#snippet leading()}
         <a data-sveltekit-preload-data="hover" class="ms-4" href="/">
-          <Logo variant="inline" />
+          <AmberLogo variant="inline" />
         </a>
       {/snippet}
 

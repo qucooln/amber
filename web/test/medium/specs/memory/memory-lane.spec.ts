@@ -39,7 +39,7 @@ test.describe('memory lane', () => {
 
     await openPhotosWhileMemoryCountLoads(page, api, data, app);
 
-    await expect(app.memories.card()).toHaveCount(1);
+    await expect(app.memories.featured).toHaveAttribute('href', new RegExp(asset.id));
     expect(api.searchMemories).toHaveBeenCalledWith({
       params: expect.objectContaining({ $for: DateTime.utc().toISODate() }),
     });
@@ -59,8 +59,8 @@ test.describe('memory lane', () => {
 
     await openPhotosWhileMemoryCountLoads(page, api, data, app);
 
-    await expect(app.memories.card()).toHaveCount(2);
-    await expect(app.memories.card().first()).toHaveAttribute('href', new RegExp(birthday.id));
+    await expect(app.memories.featured).toHaveCount(1);
+    await expect(app.memories.featured).toHaveAttribute('href', new RegExp(birthday.id));
   });
 
   test('closes a memory opened from the lane', async ({ page, data, app }) => {
@@ -68,12 +68,12 @@ test.describe('memory lane', () => {
     data.addAssets(asset);
     data.addMemories(factory.memory({ assets: [asset], memoryAt: DateTime.utc().minus({ years: 1 }).toISO()! }));
     await page.goto(Route.photos());
-    await app.memories.card().first().click();
+    await app.memories.featured.click();
     await expect(app.memory.root).toBeVisible();
 
     await page.keyboard.press('Escape');
 
-    await expect(page).toHaveURL(Route.memories());
-    await expect(app.memories.card()).toHaveCount(1);
+    await expect(page).toHaveURL(Route.photos());
+    await expect(app.memories.featured).toBeVisible();
   });
 });

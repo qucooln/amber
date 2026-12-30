@@ -6,12 +6,13 @@
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
   import { castManager } from '#lib/managers/cast-manager.svelte.ts';
   import { mediaCapabilitiesManager } from '#lib/managers/media-capabilities-manager.svelte.ts';
+  import FootageColorOverlay from '#lib/n5/color/FootageColorOverlay.svelte';
   import { createPreloadedQuery } from '#lib/queries/client.ts';
   import { getPublicConfigQuery } from '#lib/queries/config-public.query.ts';
   import { autoPlayVideo, lang, loopVideo as loopVideoPreference } from '#lib/stores/preferences.store.ts';
   import { getAssetHlsSessionUrl, getAssetHlsUrl, getAssetMediaUrl, getAssetPlaybackUrl } from '#lib/utils.ts';
   import { AssetMediaSize, type AssetResponseDto } from '@immich/sdk';
-  import { Icon, LoadingSpinner, shortcuts } from '@immich/ui';
+  import { Icon, LoadingSpinner, Theme, shortcuts, themeManager } from '@immich/ui';
   import {
     mdiCheck,
     mdiChevronLeft,
@@ -81,12 +82,14 @@
   let videoPlayer: HTMLVideoElement | undefined = $state();
   let isLoading = $state(true);
   let hasLoadedMetadata = $state(false);
+  // n5: an original this browser cannot play (no decoder for its codec, e.g. 10-bit 4:2:2 HEVC): played transcoded
+  let unplayableOriginal = $state<string>();
   let assetFileUrl = $derived.by(() => {
     if (publicConfig.ffmpeg.realtime.enabled) {
       return getAssetHlsUrl(assetId);
     }
 
-    if (playOriginalVideo) {
+    if (playOriginalVideo && unplayableOriginal !== assetId) {
       return getAssetMediaUrl({ id: assetId, size: 'original', cacheKey });
     }
 
@@ -280,6 +283,30 @@
     }
   });
 
+  // n5: the original fails, or plays with no picture (Chrome plays the sound of a video it cannot decode): transcoded
+  // instead, from where it was
+  const playingOriginal = () => playOriginalVideo && unplayableOriginal !== assetId && !isHlsElement(videoPlayer);
+  const fallBack = (video: HTMLVideoElement) => {
+    if (!playingOriginal()) {
+      return;
+    }
+    console.warn('n5: the original video does not play here, the transcoded one does', video.error);
+    unplayableOriginal = assetId;
+  };
+  const checkPicture = (video: HTMLVideoElement) => {
+    if (playingOriginal() && video.videoWidth === 0) {
+      fallBack(video);
+    }
+  };
+  const checkFrames = (video: HTMLVideoElement) => {
+    const id = assetId;
+    setTimeout(() => {
+      if (id === assetId && !video.paused && video.getVideoPlaybackQuality().totalVideoFrames === 0) {
+        fallBack(video);
+      }
+    }, 1500);
+  };
+
   const handleCanPlay = async (video: HTMLVideoElement) => {
     try {
       if (!video.paused) {
@@ -331,6 +358,8 @@
   // The time is only refreshed on HLS fragment decode by default,
   // so manually emit events on seek to update it immediately.
   const onSeeking = (event: Event) => event.currentTarget?.dispatchEvent(new Event('timeupdate'));
+  // n5 (Amber): the controls in the theme's colors, on the viewer's ground (white in light mode), not always light on black
+  const ink = $derived(themeManager.value === Theme.Dark ? 'dark' : '');
 </script>
 
 <svelte:body
@@ -376,7 +405,7 @@
         dir="ltr"
         lang={$lang}
         nohotkeys
-        class="dark h-full max-w-full"
+        class="{ink} h-full max-w-full"
         style:aspect-ratio={aspectRatio}
         defaultduration={asset.duration! / 1000}
       >
@@ -417,10 +446,17 @@
             {...useSwipe(onSwipe)}
             class="h-full object-contain"
             oncanplay={(e) => handleCanPlay(e.currentTarget)}
-            onloadedmetadata={() => (hasLoadedMetadata = true)}
+            onloadedmetadata={(e) => {
+              hasLoadedMetadata = true;
+              checkPicture(e.currentTarget);
+            }}
+            onerror={(e) => fallBack(e.currentTarget as HTMLVideoElement)}
             onended={onVideoEnded}
             onseeking={onSeeking}
             onplaying={(e) => {
+              if (playingOriginal()) {
+                checkFrames(e.currentTarget);
+              }
               if (hasFocused) {
                 return;
               }
@@ -432,6 +468,9 @@
             poster={getAssetMediaUrl({ id: asset.id, size: AssetMediaSize.Preview, cacheKey })}
           ></video>
         {/if}
+
+        <!-- n5: footage shot in a log profile is restored live (a canvas over the video) -->
+        <FootageColorOverlay {assetId} video={videoPlayer} />
 
         {#if extendedControls}
           <media-settings-menu hidden anchor="auto" class="z-10 min-w-3xs rounded-xl border border-light-300 shadow-sm">
@@ -457,7 +496,9 @@
           </media-settings-menu>
         {/if}
 
-        <div class="pointer-events-none absolute inset-x-0 bottom-0 h-48 bg-black/80 mask-smoothstep-to-top"></div>
+        <div
+          class="pointer-events-none absolute inset-x-0 bottom-0 h-48 bg-(--n5-viewer-bg)/80 mask-smoothstep-to-top"
+        ></div>
         <div class="pointer-events-none relative z-10 flex h-32 w-full flex-col justify-end px-4">
           <media-control-bar part="bottom" class="pointer-events-auto flex h-10 w-full gap-2">
             <media-play-button class="shrink-0 rounded-full p-2 outline-none">
@@ -525,6 +566,8 @@
     --media-menu-item-icon-height: 1em;
     --media-menu-item-indicator-height: 1em;
     --media-primary-color: var(--immich-ui-dark);
+    /* n5: the track in the controls' own ink (white over black as before; dark over the white viewer in light mode) */
+    --media-range-track-background: color-mix(in srgb, var(--media-primary-color) 20%, transparent);
     --media-time-range-buffered-color: var(--immich-ui-dark-400);
     --media-time-range-hover-bottom: 0;
     --media-time-range-hover-height: 100%;

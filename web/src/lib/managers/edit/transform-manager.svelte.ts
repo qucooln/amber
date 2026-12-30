@@ -1,4 +1,4 @@
-import { type EditActions, type EditToolManager } from '#lib/managers/edit/edit-manager.svelte.ts';
+import type { EditActions, EditToolManager } from '#lib/managers/edit/edit-manager.svelte.ts';
 import { getAssetMediaUrl } from '#lib/utils.ts';
 import { getDimensions } from '#lib/utils/asset-utils.ts';
 import { normalizeTransformEdits } from '#lib/utils/editor.ts';
@@ -163,6 +163,7 @@ class TransformManager implements EditToolManager {
   }
 
   async resetAllChanges() {
+    this.cropAspectRatio = 'free';
     this.imageRotation = 0;
     this.mirrorHorizontal = false;
     this.mirrorVertical = false;
@@ -316,8 +317,16 @@ class TransformManager implements EditToolManager {
     requestAnimationFrame(animate);
   }
 
+  private ratioDimensions(aspectRatio: string) {
+    if (aspectRatio === 'original') {
+      return [this.cropImageSize.width, this.cropImageSize.height];
+    }
+
+    return aspectRatio.split(':').map(Number);
+  }
+
   keepAspectRatio(newWidth: number, newHeight: number, aspectRatio: string = this.cropAspectRatio) {
-    const [widthRatio, heightRatio] = aspectRatio.split(':').map(Number);
+    const [widthRatio, heightRatio] = this.ratioDimensions(aspectRatio);
 
     if (widthRatio && heightRatio) {
       const calculatedWidth = (newHeight * widthRatio) / heightRatio;
@@ -345,7 +354,7 @@ class TransformManager implements EditToolManager {
     let w = newWidth;
     let h = newHeight;
 
-    const [ratioWidth, ratioHeight] = aspectRatio.split(':').map(Number);
+    const [ratioWidth, ratioHeight] = this.ratioDimensions(aspectRatio);
     const aspectMultiplier = ratioWidth && ratioHeight ? ratioWidth / ratioHeight : w / h;
 
     h = w / aspectMultiplier;
@@ -827,7 +836,7 @@ class TransformManager implements EditToolManager {
 
   rotateAspectRatio() {
     const aspectRatio = this.cropAspectRatio;
-    if (aspectRatio === 'free' || aspectRatio === 'reset') {
+    if (['free', 'reset', 'original'].includes(aspectRatio)) {
       return;
     }
 

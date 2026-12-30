@@ -1,3 +1,23 @@
+import { AlbumOrderService } from 'src/n5/album-order.service.js';
+import { N5BadgesService } from 'src/n5/badges/badges.service.js';
+import { N5CollectionService } from 'src/n5/collection/collection.service.js';
+import { N5ColorService } from 'src/n5/color/color.service.js';
+import { CullService } from 'src/n5/cull/cull.service.js';
+import { N5DatabaseService } from 'src/n5/database/n5-database.service.js';
+import { N5FootageService } from 'src/n5/footage/footage.service.js';
+import { N5ImportService } from 'src/n5/import/import.service.js';
+import { N5AssetInfoService } from 'src/n5/info/asset-info.service.js';
+import { N5LensService } from 'src/n5/lens/lens.service.js';
+import { N5CameraTimeService } from 'src/n5/library/camera-time.service.js';
+import { N5LibraryFilterService } from 'src/n5/library/library-filter.service.js';
+import { N5LibrarySetService } from 'src/n5/library/library-set.service.js';
+import { N5LiveService } from 'src/n5/live/live.service.js';
+import { N5MigrateService } from 'src/n5/migrate/migrate.service.js';
+import { N5OrganizeService } from 'src/n5/organize/organize.service.js';
+import { N5UploadService } from 'src/n5/organize/upload.service.js';
+import { N5ProjectService } from 'src/n5/project/project.service.js';
+import { UserSettingsService } from 'src/n5/settings/settings.service.js';
+import { N5SpaceService } from 'src/n5/space.service.js';
 import { ActivityService } from 'src/services/activity.service.js';
 import { AlbumService } from 'src/services/album.service.js';
 import { ApiKeyService } from 'src/services/api-key.service.js';
@@ -101,6 +121,26 @@ export const services = [
   SyncService,
   SystemConfigService,
   SystemMetadataService,
+  AlbumOrderService, // n5
+  UserSettingsService, // n5
+  CullService, // n5
+  N5BadgesService, // n5
+  N5CollectionService, // n5
+  N5ImportService, // n5
+  N5LiveService, // n5
+  N5ColorService, // n5
+  N5DatabaseService, // n5
+  N5FootageService, // n5
+  N5OrganizeService, // n5
+  N5UploadService, // n5
+  N5ProjectService, // n5
+  N5CameraTimeService, // n5
+  N5AssetInfoService, // n5
+  N5LensService, // n5
+  N5LibraryFilterService, // n5
+  N5LibrarySetService, // n5
+  N5MigrateService, // n5
+  N5SpaceService, // n5
   TagService,
   TelemetryService,
   TimelineService,

@@ -1,12 +1,14 @@
 import { eventManager } from '#lib/managers/event-manager.svelte.ts';
 import { getTimelineMonthByDate } from '#lib/managers/timeline-manager/internal/search-support.svelte.ts';
-import { websocketEvents } from '#lib/stores/websocket.ts';
-import { fromISODateTimeUTCToObject, fromTimelinePlainDateTime } from '#lib/utils/timeline-util.ts';
+import { MONTH_HEAD, monthGrid, monthGridHeight } from '#lib/n5/workbench/square-grid.ts';
+import { websocketEvents, type Events } from '#lib/stores/websocket.ts';
+import { fromISODateTimeUTCToObject, fromTimelinePlainDateTime, toTimelineAsset } from '#lib/utils/timeline-util.ts';
 import { factory } from '#test/unit/factories.ts';
 import { test } from '#test/unit/fixtures.ts';
 import type { Mock } from '#test/unit/mocks/mock.ts';
 import {
   AssetOrderBy,
+  AssetTypeEnum,
   AssetVisibility,
   type AssetResponseDto,
   type TimeBucketAssetResponseDto,
@@ -88,6 +90,179 @@ const mockTimeBuckets = (
   });
 
 describe('TimelineManager', () => {
+  describe('importing while navigating between pages', () => {
+    const timeBucket = '2024-01-01T00:00:00.000Z';
+    const january = { year: 2024, month: 1 };
+    let manager: TimelineManager;
+
+    beforeEach(() => {
+      manager = new TimelineManager();
+    });
+
+    afterEach(() => {
+      manager.destroy();
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    test('leaving before the list arrives cannot reconnect the old timeline', async ({ api }) => {
+      api.on({ getTimeBuckets: () => ({ json: [{ count: 2, timeBucket }] }) });
+      const connect = vi.spyOn(manager, 'connect');
+      const loading = manager.updateViewport({ width: 1200, height: 800 });
+      const signal = manager.initTask.cancelToken!.signal;
+      manager.destroy();
+      await loading;
+      expect(signal.aborted).toBe(true);
+      expect(manager.isInitialized).toBe(false);
+      expect(manager.months).toHaveLength(0);
+      expect(connect).not.toHaveBeenCalled();
+    });
+
+    test('cancels an in-flight month even when a viewer needed it', async ({ api }) => {
+      const asset = deriveLocalDateTimeFromFileCreatedAt(
+        factory.timelineAsset({
+          fileCreatedAt: fromISODateTimeUTCToObject('2024-01-03T00:00:00Z'),
+        }),
+      );
+      mockTimeBuckets(api, [{ count: 1, timeBucket }], { [timeBucket]: toResponseDto(asset) });
+      await manager.updateOptions({});
+      const month = manager.months[0];
+      const loading = manager.loadTimelineMonth(january, { cancelable: false });
+      const signal = month.loader!.cancelToken!.signal;
+      manager.destroy();
+      await loading;
+      expect(signal.aborted).toBe(true);
+      expect(month.getAssets()).toEqual([]);
+    });
+
+    test('merges uploads and metadata updates into an overlapping monthly response once, in order', async ({ api }) => {
+      const events = vi.spyOn(websocketEvents, 'on');
+      const at = (time: string) => factory.asset({ fileCreatedAt: time, localDateTime: time, isFavorite: false });
+      const late = at('2024-01-16T11:00:00Z');
+      const middle = at('2024-01-15T14:00:00Z');
+      const first = at('2024-01-15T11:00:00Z');
+      const extra = at('2024-01-15T13:00:00Z');
+      const response = toResponseDto(...[late, middle, first].map((asset) => toTimelineAsset(asset)));
+      response.fileCreatedAt = [late.fileCreatedAt, middle.fileCreatedAt, first.fileCreatedAt];
+      mockTimeBuckets(api, [{ count: 3, timeBucket }], { [timeBucket]: response });
+      await manager.updateOptions({});
+      const upload = events.mock.calls.find(
+        ([name]) => name === 'on_upload_success',
+      )![1] as Events['on_upload_success'];
+      const update = events.mock.calls.find(([name]) => name === 'on_asset_update')![1] as Events['on_asset_update'];
+      vi.useFakeTimers();
+      const loading = manager.loadTimelineMonth(january);
+      upload(first);
+      upload(first);
+      upload(extra);
+      update({ ...first, isFavorite: true });
+      vi.advanceTimersByTime(2600);
+      await loading;
+      const assets = manager.months[0].getAssets();
+      expect(assets.map(({ id }) => id)).toEqual([late.id, middle.id, extra.id, first.id]);
+      expect(assets.at(-1)?.isFavorite).toBe(true);
+      expect(manager.assetCount).toBe(4);
+    });
+
+    test('a Live Photo replaces only its clip despite queued uploads and a late month, and can be unlinked', async ({
+      api,
+    }) => {
+      const events = vi.spyOn(websocketEvents, 'on');
+      const fileCreatedAt = '2024-01-15T14:00:00Z';
+      const clip = factory.asset({ type: AssetTypeEnum.Video, fileCreatedAt });
+      const unrelated = factory.asset({ type: AssetTypeEnum.Video, fileCreatedAt });
+      const still = factory.asset({ fileCreatedAt });
+      const snapshot = toResponseDto(toTimelineAsset(clip), toTimelineAsset(unrelated), toTimelineAsset(still));
+      mockTimeBuckets(api, [{ count: 3, timeBucket }], { [timeBucket]: snapshot });
+      await manager.updateOptions({});
+      const upload = events.mock.calls.find(
+        ([name]) => name === 'on_upload_success',
+      )![1] as Events['on_upload_success'];
+      const update = events.mock.calls.find(([name]) => name === 'on_asset_update')![1] as Events['on_asset_update'];
+      const hide = events.mock.calls.find(([name]) => name === 'on_asset_hidden')![1] as Events['on_asset_hidden'];
+
+      vi.useFakeTimers();
+      const loading = manager.loadTimelineMonth(january);
+      const month = manager.months[0];
+      manager.upsertAssets([toTimelineAsset(still)]);
+      upload(clip);
+      expect(month.findAssetById(clip)?.isVideo).toBe(true);
+      upload(clip);
+      update(clip);
+      hide(clip.id);
+      update({ ...still, livePhotoVideoId: clip.id });
+      vi.advanceTimersByTime(2600);
+      await loading;
+
+      expect(month.findAssetById(still)?.livePhotoVideoId).toBe(clip.id);
+      expect(month.findAssetById(clip)).toBeUndefined();
+      expect(month.findAssetById(unrelated)?.isVideo).toBe(true);
+      expect(manager.assetCount).toBe(2);
+
+      update({ ...clip, visibility: AssetVisibility.Hidden });
+      vi.advanceTimersByTime(2600);
+      expect(month.findAssetById(clip)).toBeUndefined();
+      update(still);
+      upload(clip);
+      vi.advanceTimersByTime(2600);
+      expect(month.findAssetById(still)?.livePhotoVideoId).toBeNull();
+      expect(month.findAssetById(clip)?.isVideo).toBe(true);
+      expect(manager.assetCount).toBe(3);
+    });
+
+    test('a hidden motion clip cannot return through the album picker’s pending requests', async ({ api }) => {
+      const events = vi.spyOn(websocketEvents, 'on');
+      const fileCreatedAt = '2024-01-16T12:00:00Z';
+      const clip = factory.asset({ type: AssetTypeEnum.Video, fileCreatedAt });
+      const still = factory.asset({ fileCreatedAt, livePhotoVideoId: clip.id });
+      const snapshot = toResponseDto(toTimelineAsset(clip), toTimelineAsset(still));
+      mockTimeBuckets(api, [{ count: 2, timeBucket }], { [timeBucket]: snapshot });
+      await manager.updateOptions({ timelineAlbumId: 'album-id' });
+      const hide = events.mock.calls.find(([name]) => name === 'on_asset_hidden')![1] as Events['on_asset_hidden'];
+      const loading = manager.loadTimelineMonth(january);
+      hide(clip.id);
+      await loading;
+
+      expect([...manager.albumAssets]).toEqual([still.id]);
+      expect(manager.assetCount).toBe(1);
+      expect(manager.getFirstAsset()?.livePhotoVideoId).toBe(clip.id);
+    });
+
+    test('a live upload before scrolling to a month still allows its other photos to load', async ({ api }) => {
+      const first = deriveLocalDateTimeFromFileCreatedAt(
+        factory.timelineAsset({
+          fileCreatedAt: fromISODateTimeUTCToObject('2024-01-03T00:00:00Z'),
+        }),
+      );
+      const next = { ...first, id: 'other' };
+      mockTimeBuckets(api, [{ count: 2, timeBucket }], { [timeBucket]: toResponseDto(first, next) });
+      await manager.updateOptions({});
+      manager.upsertAssetsFromLiveEvent([first]);
+      await manager.loadTimelineMonth(january);
+      expect(api.getTimeBucket.calls).toHaveLength(1);
+      expect(manager.assetCount).toBe(2);
+      expect(manager.months[0].getAssets().map(({ id }) => id)).toContain(next.id);
+    });
+
+    test('replacing a timeline disconnects the old stream and discards its trailing event', async ({ api }) => {
+      api.on({ getTimeBuckets: () => ({ json: [] }) });
+      const events = vi.spyOn(websocketEvents, 'on');
+      const insert = vi.spyOn(manager, 'upsertAssetsFromLiveEvent');
+      await manager.updateOptions({});
+      const upload = events.mock.calls.find(
+        ([name]) => name === 'on_upload_success',
+      )![1] as Events['on_upload_success'];
+      vi.useFakeTimers();
+      upload(factory.asset());
+      upload(factory.asset());
+      await manager.updateOptions({ isFavorite: true });
+      vi.advanceTimersByTime(2600);
+      expect(insert).toHaveBeenCalledTimes(1);
+      expect(manager.assetCount).toBe(0);
+      expect(events.mock.calls.filter(([name]) => name === 'on_upload_success')).toHaveLength(2);
+    });
+  });
+
   describe('init', () => {
     let timelineManager: TimelineManager;
 
@@ -1061,6 +1236,102 @@ describe('TimelineManager', () => {
       expect(ids).toContain(assetA.id);
       expect(ids).toContain(assetB.id);
       expect(ids).not.toContain(assetC.id);
+    });
+  });
+  describe('geometry when the viewport has no width', () => {
+    let timelineManager: TimelineManager;
+
+    beforeEach<Context>(async ({ api }) => {
+      timelineManager = new TimelineManager();
+      api.on({
+        getTimeBuckets: () => ({
+          json: [
+            { count: 1, timeBucket: '2024-03-01' },
+            { count: 3, timeBucket: '2024-01-01' },
+          ],
+        }),
+      });
+      // A zero height keeps every month out of the viewport, so none is loaded and their heights are estimated.
+      await timelineManager.updateViewport({ width: 1588, height: 0 });
+    });
+
+    test('keeps the geometry of unloaded months finite', () => {
+      expect(timelineManager.months.every((month) => !month.isLoaded)).toBe(true);
+
+      // The asset viewer covers the timeline, so its width collapses to zero while its height does not.
+      timelineManager.viewportWidth = 0;
+      timelineManager.refreshLayout();
+
+      for (const month of timelineManager.months) {
+        expect(Number.isFinite(month.height), `height of ${month.title}`).toBe(true);
+        expect(Number.isFinite(month.top), `top of ${month.title}`).toBe(true);
+      }
+    });
+  });
+
+  // n5: the month level of the new photos page
+  describe('month grid', () => {
+    let timelineManager: TimelineManager;
+    const january = factory
+      .many(7, () => factory.timelineAsset())
+      .map((asset, i) =>
+        deriveLocalDateTimeFromFileCreatedAt({
+          ...asset,
+          // four on the 3rd, three on the 1st
+          fileCreatedAt: fromISODateTimeUTCToObject(i < 4 ? '2024-01-03T12:00:00.000Z' : '2024-01-01T12:00:00.000Z'),
+        }),
+      );
+    beforeEach<Context>(async ({ api }) => {
+      timelineManager = new TimelineManager();
+      mockTimeBuckets(
+        api,
+        [
+          { count: 2, timeBucket: '2024-03-01T00:00:00.000Z' },
+          { count: 7, timeBucket: '2024-01-01T00:00:00.000Z' },
+        ],
+        { '2024-01-01T00:00:00.000Z': toResponseDto(...january) },
+      );
+      await timelineManager.updateViewport({ width: 390, height: 800 });
+      timelineManager.setLayoutOptions({ rowHeight: 100, headerHeight: 0, squareGrid: true, monthGrid: true });
+    });
+
+    test('estimates a month not loaded yet from its count, as the grid will lay it out', () => {
+      const march = getTimelineMonthByDate(timelineManager, { year: 2024, month: 3 })!;
+      expect(march.isLoaded).toBe(false);
+      expect(march.height).toBeCloseTo(monthGridHeight(2, 390));
+    });
+
+    test('lays a loaded month out in five columns under its title, the days not breaking the rows', async () => {
+      await timelineManager.loadTimelineMonth({ year: 2024, month: 1 });
+      const month = getTimelineMonthByDate(timelineManager, { year: 2024, month: 1 })!;
+      const grid = monthGrid([4, 3], 390);
+
+      expect(month.height).toBeCloseTo(grid.height);
+      const [third, first] = month.timelineDays;
+      expect(third.top).toBe(MONTH_HEAD);
+      expect(first.top).toBe(MONTH_HEAD);
+      // the 1st goes on in the first row, after the 3rd's four
+      expect(first.viewerAssets[0].position).toEqual(grid.days[1].positions[0]);
+      expect(first.width).toBe(390);
+    });
+
+    test('goes back to a day a row with the square grid when turned off', async () => {
+      await timelineManager.loadTimelineMonth({ year: 2024, month: 1 });
+      timelineManager.setLayoutOptions({ rowHeight: 100, headerHeight: 32, squareGrid: true, monthGrid: false });
+      const month = getTimelineMonthByDate(timelineManager, { year: 2024, month: 1 })!;
+      const [third, first] = month.timelineDays;
+
+      expect(third.top).toBe(0);
+      expect(first.top).toBeGreaterThan(third.top + third.height);
+      expect(first.viewerAssets[0].position?.left).toBe(0);
+    });
+
+    test('changes level without the timeline animating it (the photos that leave are not caught half way out)', async () => {
+      await timelineManager.loadTimelineMonth({ year: 2024, month: 1 });
+      timelineManager.suspendTransitions = false;
+      timelineManager.setLayoutOptions({ rowHeight: 100, headerHeight: 32, squareGrid: true, monthGrid: false });
+
+      expect(timelineManager.suspendTransitions).toBe(true);
     });
   });
 });

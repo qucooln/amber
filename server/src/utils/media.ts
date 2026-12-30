@@ -19,6 +19,7 @@ import {
   TranscodeTarget,
   VideoCodec,
 } from 'src/enum.js';
+import { escapeFilterValue } from 'src/n5/color/ffmpeg-escape.js';
 import type {
   AudioStreamInfo,
   BitrateDistribution,
@@ -36,6 +37,31 @@ export const isVideoRotated = (videoStream: VideoStreamInfo): boolean => Math.ab
 // whether the video is portrait once its rotation is applied
 export const isVideoVertical = (videoStream: VideoStreamInfo): boolean =>
   videoStream.height > videoStream.width !== isVideoRotated(videoStream);
+
+const STANDARD_FRAME_RATES = [24, 25, 30, 50, 60, 120, 240];
+
+// n5: smallest standard rate that is not below the average rate (3% tolerance for 29.97/59.94-style rates)
+export const getStandardFrameRate = (frameRate: number): number =>
+  STANDARD_FRAME_RATES.find((rate) => rate >= frameRate * 0.97) ?? 240;
+
+// n5: rotation is the display matrix angle as ffprobe reports it (-90 for an iPhone portrait video);
+// same mapping as ffmpeg's autorotate
+export const getRotationFilter = (rotation: number | null | undefined): string | null => {
+  switch ((((Math.round(rotation ?? 0) % 360) + 360) % 360) as number) {
+    case 90: {
+      return 'transpose=cclock';
+    }
+    case 180: {
+      return 'hflip,vflip';
+    }
+    case 270: {
+      return 'transpose=clock';
+    }
+    default: {
+      return null;
+    }
+  }
+};
 
 export const getOutputSize = (videoStream: VideoStreamInfo, targetRes: number) => {
   const factor = Math.max(videoStream.height, videoStream.width) / Math.min(videoStream.height, videoStream.width);
@@ -489,8 +515,18 @@ export class BaseHWConfig extends BaseConfig {
 }
 
 export class ThumbnailConfig extends BaseConfig {
+  // n5: the LUT that brings log footage (DJI D-Log...) back to Rec.709, see server/src/n5/color
+  private lut: string | null = null;
+
   static create(config: ConfigFFmpegDto): VideoCodecSWConfig {
     return new ThumbnailConfig(config);
+  }
+
+  // n5
+  static createWithLut(config: ConfigFFmpegDto, lut: string | null): ThumbnailConfig {
+    const thumbnailConfig = new ThumbnailConfig(config);
+    thumbnailConfig.lut = lut;
+    return thumbnailConfig;
   }
 
   getBaseInputOptions(videoStream: VideoStreamInfo, format?: VideoFormat): string[] {
@@ -528,6 +564,20 @@ export class ThumbnailConfig extends BaseConfig {
   }
 
   getFilterOptions(videoStream: VideoStreamInfo): string[] {
+    // Amber applies the camera LUT once to the 16-bit video frame. Both native encodes
+    // use that frame. The LUT produces Rec. 709, so do not inherit the clip's HDR tags.
+    if (this.lut) {
+      return [
+        ...(this.shouldScale(videoStream)
+          ? [`scale=${this.getScaling(videoStream)}:flags=lanczos+accurate_rnd+full_chroma_int:out_range=pc`]
+          : []),
+        'format=rgb48le',
+        `lut3d=file=${escapeFilterValue(this.lut)}:interp=tetrahedral`,
+        'setparams=color_primaries=bt709:color_trc=bt709:colorspace=gbr:range=pc',
+        'format=rgb48be',
+      ];
+    }
+
     const filters = [];
     if (videoStream.dvBlSignalCompatibilityId === DvSignalCompatibility.None) {
       // Without a base layer of its own, the frame needs Dolby Vision's reshaping, which tonemapx applies.
@@ -944,6 +994,27 @@ export class QsvHwDecodeConfig extends QsvSwDecodeConfig {
 }
 
 export class VaapiSwDecodeConfig extends BaseHWConfig {
+  // n5: h264_vaapi deadlocks (ffmpeg spins forever, the job never ends) with -fps_mode passthrough or vfr on
+  // Live Photo videos (time base 1/600, ~12 fps average) and with fractional rates such as 59.196. A constant
+  // standard rate worked for every sample we tried, so snap the average rate up to the nearest standard one.
+  getCommand(target: TranscodeTarget, video: VideoStreamInfo, audio?: AudioStreamInfo, format?: VideoFormat) {
+    const options = super.getCommand(target, video, audio, format);
+    const index = options.outputOptions.indexOf('-fps_mode');
+    if (index !== -1 && video.frameRate && video.frameRate > 0) {
+      // Upstream's filter time base is for passthrough only. With CFR the encoder uses 1 / requested rate.
+      const count = options.outputOptions[index + 2] === '-enc_time_base:v' ? 4 : 2;
+      options.outputOptions.splice(
+        index,
+        count,
+        '-fps_mode',
+        'cfr',
+        '-r',
+        String(getStandardFrameRate(video.frameRate)),
+      );
+    }
+    return options;
+  }
+
   getBaseInputOptions() {
     return ['-init_hw_device', `vaapi=accel:${this.device}`, '-filter_hw_device', 'accel'];
   }
@@ -1046,6 +1117,20 @@ export class VaapiHwDecodeConfig extends VaapiSwDecodeConfig {
       options.push(`scale_vaapi=${this.getScaling(videoStream)}:mode=hq`);
     }
     options.push(...tonemapOptions);
+
+    // n5: -noautorotate keeps frames in their stored orientation and relies on ffmpeg copying the rotation
+    // metadata to the output. jellyfin-ffmpeg 8 no longer does that, so portrait videos came out sideways.
+    // Rotate the already scaled frames instead: on the tonemapping path they are in system memory already,
+    // otherwise download them for the transpose and upload again.
+    const rotate = getRotationFilter(videoStream.rotation);
+    if (rotate) {
+      const upload = options.lastIndexOf('hwupload=extra_hw_frames=64');
+      if (upload === -1) {
+        options.push('hwdownload', 'format=nv12', rotate, 'hwupload=extra_hw_frames=64');
+      } else {
+        options.splice(upload - 1, 0, rotate);
+      }
+    }
     return options;
   }
 
@@ -1054,23 +1139,16 @@ export class VaapiHwDecodeConfig extends VaapiSwDecodeConfig {
       return [];
     }
 
+    // n5: tonemap_opencl needs VAAPI<->OpenCL interop, which only Intel has; on AMD every HDR job failed
+    // and fell back to CPU. Download the (already scaled) frames, tonemap them on the CPU with tonemapx and
+    // upload again for hardware encoding. tonemapx must output yuv420p first: writing nv12 directly hangs.
     const { matrix, primaries, transfer } = this.getColors();
-    const tonemapOptions = [
-      'desat=0',
-      'format=nv12',
-      `matrix=${matrix}`,
-      `primaries=${primaries}`,
-      `transfer=${transfer}`,
-      'range=pc',
-      `tonemap=${this.config.tonemap}`,
-      'tonemap_mode=lum',
-      'peak=100',
-    ];
-
     return [
-      'hwmap=derive_device=opencl',
-      `tonemap_opencl=${tonemapOptions.join(':')}`,
-      'hwmap=derive_device=vaapi:reverse=1,format=vaapi',
+      'hwdownload',
+      'format=p010le|nv12',
+      `tonemapx=tonemap=${this.config.tonemap}:desat=0:p=${primaries}:t=${transfer}:m=${matrix}:r=pc:peak=100:format=yuv420p`,
+      'format=nv12',
+      'hwupload=extra_hw_frames=64',
     ];
   }
 

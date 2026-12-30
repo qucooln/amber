@@ -9,14 +9,16 @@ import type { MockRouter } from '#test/unit/mocks/router.ts';
 import { AssetVisibility, type AssetResponseDto } from '@immich/sdk';
 import { Settings } from 'luxon';
 import { afterEach, beforeEach, describe, expect } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
+import '../../../../../app.css';
 import Page from './+page.svelte';
 import { load } from './+page.ts';
 
 const holiday = factory.tag({ name: 'holiday' });
 const family = factory.tag({ name: 'family' });
 
-test.beforeEach(({ data }) => {
+test.beforeEach(async ({ data }) => {
+  await page.viewport(1280, 900);
   data.setPreferences(factory.preferences({ tags: { enabled: true, sidebarWeb: true } })).addTags([holiday, family]);
 });
 
@@ -24,6 +26,16 @@ test.afterEach(() => {
   searchManager.reset();
   assetMultiSelectManager.clear();
 });
+
+// The combobox closes if its input is clipped while the advanced filter panel is expanding.
+const showAdvanced = async (app: App) => {
+  await app.search.showAdvanced();
+  const transitions = app.search.filters
+    .element()
+    .getAnimations({ subtree: true })
+    .filter((animation) => animation instanceof CSSTransition && animation.transitionProperty === 'grid-template-rows');
+  await Promise.all(transitions.map((animation) => animation.finished));
+};
 
 test('removing a chip drops the tag and keeps focus in the panel', async ({ router, render, settle, app }) => {
   await router.goto(Route.search({ tagIds: [holiday.id, family.id] }));
@@ -244,7 +256,7 @@ test('unknown lens model searches for a missing lens', async ({ router, render, 
   await render(Page, load);
   await settle();
   await app.search.open();
-  await app.search.showAdvanced();
+  await showAdvanced(app);
   await app.search.pick('lens_model', 'unknown');
 
   await app.search.submit();
@@ -269,7 +281,7 @@ test('unknown camera make searches for a missing make', async ({ router, render,
   await render(Page, load);
   await settle();
   await app.search.open();
-  await app.search.showAdvanced();
+  await showAdvanced(app);
   await app.search.pick('make', 'unknown');
 
   await app.search.submit();
@@ -282,7 +294,7 @@ test('unknown camera model searches for a missing model', async ({ router, rende
   await render(Page, load);
   await settle();
   await app.search.open();
-  await app.search.showAdvanced();
+  await showAdvanced(app);
   await app.search.pick('model', 'unknown');
 
   await app.search.submit();
@@ -335,7 +347,7 @@ test('picking a make only offers its models', async ({ data, router, render, set
   await render(Page, load);
   await settle();
   await app.search.open();
-  await app.search.showAdvanced();
+  await showAdvanced(app);
   await app.search.pick('make', 'Canon');
   await settle();
 
@@ -351,7 +363,7 @@ test('changing the make clears the old model', async ({ data, router, render, se
   await render(Page, load);
   await settle();
   await app.search.open();
-  await app.search.showAdvanced();
+  await showAdvanced(app);
   await app.search.pick('make', 'Canon');
   await settle();
   await app.search.pick('model', 'EOS R5');
@@ -370,7 +382,7 @@ test('picking a model only offers its lenses', async ({ data, router, render, se
   await render(Page, load);
   await settle();
   await app.search.open();
-  await app.search.showAdvanced();
+  await showAdvanced(app);
   await app.search.pick('model', 'A7 IV');
   await settle();
 
@@ -386,7 +398,7 @@ test('changing the model clears the old lens', async ({ data, router, render, se
   await render(Page, load);
   await settle();
   await app.search.open();
-  await app.search.showAdvanced();
+  await showAdvanced(app);
   await app.search.pick('model', 'EOS R5');
   await settle();
   await app.search.pick('lens_model', 'RF 24-70mm');
@@ -500,7 +512,7 @@ test('ratings filter sets appropriate filters', async ({ data, router, render, s
   await render(Page, load);
   await settle();
   await app.search.open();
-  await app.search.showAdvanced();
+  await showAdvanced(app);
 
   expect(searchManager.filter.rating).toBeUndefined();
   const three_star = app.search.filters.getByRole('button', { name: '★★★', exact: true });
@@ -513,4 +525,15 @@ test('ratings filter sets appropriate filters', async ({ data, router, render, s
   expect(searchManager.filter.rating).toBeNull();
   await none.click();
   expect(searchManager.filter.rating).toBeUndefined();
+});
+
+// n5 (Amber): before anything is searched the page shows recent searches, people and quick filters, and searches nothing
+test('shows where to start before anything is searched', async ({ router, render, settle, api }) => {
+  await router.goto(Route.search());
+  await render(Page, load);
+  await settle();
+
+  expect(document.querySelector('[data-n5-search-home]')).not.toBeNull();
+  expect(api.searchAssets.calls).toHaveLength(0);
+  expect(api.searchSmart.calls).toHaveLength(0);
 });

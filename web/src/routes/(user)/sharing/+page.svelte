@@ -10,6 +10,7 @@
   import { Route } from '#lib/route.ts';
   import { getAlbumsActions } from '#lib/services/album.service.ts';
   import { getSharedLinksActions } from '#lib/services/shared-link.service.ts';
+  import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
   import {
     AlbumFilter,
     AlbumGroupBy,
@@ -21,6 +22,7 @@
   import { PartnerDirection } from '@immich/sdk';
   import { t } from 'svelte-i18n';
   import type { PageData } from './$types';
+  import DeskSharing from './DeskSharing.svelte';
 
   type Props = {
     data: PageData;
@@ -48,50 +50,54 @@
 </script>
 
 <UserPageLayout title={data.meta.title} actions={[CreateAlbum, ViewSharedLinks]}>
-  <div class="flex flex-col">
-    {#if partners.length > 0}
+  {#if !mediaQueryManager.maxMd}
+    <DeskSharing albums={sharedAlbums ?? []} {partners} />
+  {:else}
+    <div class="flex flex-col">
+      {#if partners.length > 0}
+        <div class="mt-2 mb-6">
+          <div>
+            <p class="mb-4 font-medium dark:text-immich-dark-fg">{$t('partners')}</p>
+          </div>
+
+          <div class="flex flex-row flex-wrap gap-4">
+            {#each partners as partner (partner.id)}
+              <a
+                href={Route.viewPartner(partner)}
+                class="flex gap-4 rounded-lg px-5 py-4 transition-all hover:bg-gray-200 dark:hover:bg-gray-700"
+              >
+                <UserAvatar user={partner} size="lg" />
+                <div class="text-start">
+                  <p class="text-immich-fg dark:text-immich-dark-fg">
+                    {partner.name}
+                  </p>
+                  <p class="text-sm text-immich-fg/75 dark:text-immich-dark-fg/75">
+                    {partner.email}
+                  </p>
+                </div>
+              </a>
+            {/each}
+          </div>
+        </div>
+
+        <hr class="mb-4 dark:border-immich-dark-gray" />
+      {/if}
+
       <div class="mt-2 mb-6">
         <div>
-          <p class="mb-4 font-medium dark:text-immich-dark-fg">{$t('partners')}</p>
+          <p class="mb-4 font-medium dark:text-immich-dark-fg">{$t('albums')}</p>
         </div>
 
-        <div class="flex flex-row flex-wrap gap-4">
-          {#each partners as partner (partner.id)}
-            <a
-              href={Route.viewPartner(partner)}
-              class="flex gap-4 rounded-lg px-5 py-4 transition-all hover:bg-gray-200 dark:hover:bg-gray-700"
-            >
-              <UserAvatar user={partner} size="lg" />
-              <div class="text-start">
-                <p class="text-immich-fg dark:text-immich-dark-fg">
-                  {partner.name}
-                </p>
-                <p class="text-sm text-immich-fg/75 dark:text-immich-dark-fg/75">
-                  {partner.email}
-                </p>
-              </div>
-            </a>
-          {/each}
+        <div>
+          <!-- Shared Album List -->
+          <AlbumsList {sharedAlbums} userSettings={settings} showOwner>
+            <!-- Empty List -->
+            {#snippet empty()}
+              <EmptyPlaceholder text={$t('no_shared_albums_message')} src={empty2Url} class="mx-auto mt-10" />
+            {/snippet}
+          </AlbumsList>
         </div>
-      </div>
-
-      <hr class="mb-4 dark:border-immich-dark-gray" />
-    {/if}
-
-    <div class="mt-2 mb-6">
-      <div>
-        <p class="mb-4 font-medium dark:text-immich-dark-fg">{$t('albums')}</p>
-      </div>
-
-      <div>
-        <!-- Shared Album List -->
-        <AlbumsList {sharedAlbums} userSettings={settings} showOwner>
-          <!-- Empty List -->
-          {#snippet empty()}
-            <EmptyPlaceholder text={$t('no_shared_albums_message')} src={empty2Url} class="mx-auto mt-10" />
-          {/snippet}
-        </AlbumsList>
       </div>
     </div>
-  </div>
+  {/if}
 </UserPageLayout>

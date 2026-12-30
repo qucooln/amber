@@ -1,4 +1,6 @@
 import { assetCacheManager } from '#lib/managers/AssetCacheManager.svelte.ts';
+import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
+import { beginOpening } from '#lib/n5/viewer/viewer-motion.svelte.ts';
 import { Route } from '#lib/route.ts';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
@@ -8,7 +10,7 @@ export type AssetGridRouteSearchParams = {
   at: string | null | undefined;
 };
 
-const isPhotosRoute = (route?: string | null) => !!route?.startsWith('/(user)/photos/[[assetId=id]]');
+export const isPhotosRoute = (route?: string | null) => !!route?.startsWith('/(user)/photos/[[assetId=id]]');
 const isSharedLinkSlugRoute = (route?: string | null) => !!route?.startsWith('/(user)/s/[slug]');
 export const isSharedLinkRoute = (route?: string | null) =>
   !!route?.startsWith('/(user)/share/[key]') || isSharedLinkSlugRoute(route);
@@ -123,6 +125,10 @@ async function navigateAssetGridRoute(route: AssetGridRoute, options?: NavOption
 }
 
 export function navigate(change: ImmichRoute, options?: NavOptions): Promise<void> {
+  // n5 (Amber): a photo opened from its thumbnail grows at once, as the viewer loads (viewer-motion.svelte.ts)
+  if ('assetId' in change && change.assetId && !assetViewerManager.isViewing) {
+    beginOpening(change.assetId);
+  }
   if (isAssetGridRoute(change)) {
     return navigateAssetGridRoute(change, options);
   }

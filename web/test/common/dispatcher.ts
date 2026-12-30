@@ -1,6 +1,7 @@
 import type { MockData } from '#test/common/data.ts';
 import { Spy } from '#test/common/expectations.ts';
 import { createHandlers } from '#test/common/handlers.ts';
+import { n5DefaultResponse } from '#test/common/n5.ts';
 import { getOperation, hasOperation, matchOperation, toCall } from '#test/common/spec.ts';
 import type { Call, Handler, Handlers, OperationId } from '#test/common/types.ts';
 
@@ -114,6 +115,11 @@ export class Dispatcher {
   }
 
   async dispatch(method: string, url: URL, body: unknown): Promise<Response> {
+    // n5: our endpoints are not in the OpenAPI spec
+    const n5 = n5DefaultResponse(method, url);
+    if (n5) {
+      return n5;
+    }
     const activation = activationPattern.exec(url.pathname);
     if (activation) {
       return this.activate(decodeURIComponent(activation[1]));

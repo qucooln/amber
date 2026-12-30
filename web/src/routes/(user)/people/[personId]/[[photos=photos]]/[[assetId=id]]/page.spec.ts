@@ -9,6 +9,7 @@ import type { MockRouter } from '#test/unit/mocks/router.ts';
 import { PersonUserRole, type PersonResponseDto } from '@immich/sdk';
 import { expect, onTestFinished } from 'vitest';
 import { userEvent } from 'vitest/browser';
+import '../../../../../../app.css';
 import Page from './+page.svelte';
 import { load } from './+page.ts';
 

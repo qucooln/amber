@@ -22,6 +22,10 @@
     ViewportTopMonth,
   } from '#lib/managers/timeline-manager/types.ts';
   import { assetsSnapshot } from '#lib/managers/timeline-manager/utils.svelte.ts';
+  import DeskRuler from '#lib/n5/desk/DeskRuler.svelte';
+  import { touchSelect } from '#lib/n5/lens/touch-select.ts';
+  import { itemAt } from '#lib/n5/library/photos-place.ts';
+  import { keptTab } from '#lib/n5/shell/kept-tabs.svelte.ts';
   import { getAssetInfoQuery } from '#lib/queries/asset.query.ts';
   import { queryClient } from '#lib/queries/client.ts';
   import { keyboardManager } from '#lib/stores/keyboard-manager.svelte.ts';
@@ -51,6 +55,23 @@
     options?: TimelineManagerOptions;
     assetInteraction: AssetMultiSelectManager;
     withStacked?: boolean;
+    // n5: the month level of the new photos page (a phone shows each month in five columns under its title)
+    monthGrid?: boolean;
+    // n5: what covers the top and the bottom of the grid, kept clear by the scrubber
+    scrubberInset?: { top: number; bottom: number };
+    // n5: the month under what covers the top (the photos page's title says it), told as it changes
+    onTopMonth?: (month: TimelineMonth | undefined) => void;
+    // Phone: style the upstream scrubber. Desktop: overlay the ruler in the existing gutter.
+    ruler?: boolean;
+    // n5: no scrubber (the time axis under the photos takes its place), and room
+    // on either side of the photos
+    scrubber?: boolean;
+    gutter?: number;
+    // n5: on a computer the photos in squares of about 167px (an album's, a
+    // person's, a tag's), not justified rows; on a phone they are squares anyway
+    squares?: boolean;
+    // n5: two fingers tapped start selecting, a finger drawn sideways selects a run (a phone: lib/n5/lens/touch-select.ts)
+    fingerSelect?: boolean;
     showArchiveIcon?: boolean;
     isShared?: boolean;
     album?: AlbumResponseDto;
@@ -82,6 +103,14 @@
     options,
     assetInteraction,
     withStacked = false,
+    monthGrid = false,
+    scrubberInset,
+    onTopMonth,
+    ruler = false,
+    scrubber = true,
+    gutter = 0,
+    squares = false,
+    fingerSelect = false,
     showArchiveIcon = false,
     isShared = false,
     album,
@@ -97,7 +126,10 @@
 
   const timelineManager = new TimelineManager();
   boundTimelineManager = timelineManager;
-  onDestroy(() => timelineManager.destroy());
+  onDestroy(() => {
+    timelineManager.destroy();
+    clearTimeout(rulerEndTimer);
+  });
   $effect(() => options && void timelineManager.updateOptions(options));
 
   const onAssetReturn = async (asset: AssetResponseDto) => {
@@ -119,18 +151,28 @@
 
   const isEmpty = $derived(timelineManager.isInitialized && timelineManager.months.length === 0);
   const maxMd = $derived(mediaQueryManager.maxMd);
+  const DESK_SQUARE = 167;
   const usingMobileDevice = $derived(mediaQueryManager.pointerCoarse);
 
   $effect(() => {
     const layoutOptions = maxMd
       ? {
           rowHeight: 100,
-          headerHeight: 32,
+          // n5: the month level has a title per month, none per day
+          headerHeight: monthGrid ? 0 : 32,
+          // n5: three equal squares a row on a phone (workbench look)
+          squareGrid: true,
+          monthGrid,
         }
-      : {
-          rowHeight: 235,
-          headerHeight: 48,
-        };
+      : monthGrid
+        ? // n5: the month level on a computer too, wider (lib/n5/workbench/square-grid.ts monthColumns)
+          { rowHeight: 235, headerHeight: 0, monthGrid }
+        : squares
+          ? { rowHeight: DESK_SQUARE, headerHeight: 48, squareGrid: true, squareSize: DESK_SQUARE }
+          : {
+              rowHeight: 235,
+              headerHeight: 48,
+            };
     timelineManager.setLayoutOptions(layoutOptions);
   });
 
@@ -199,10 +241,51 @@
         return false;
       }
       scrollToAssetPosition(assetId, timelineMonth);
+      // n5: the months around the target load right after and can change height; when one of them crosses the top
+      // of the viewport the timeline keeps the place in that month, not the target, which then ends up cut off
+      // (an album opened at its last photo). Bring the target fully into view again once they have loaded.
+      for (const delay of [150, 500]) {
+        setTimeout(() => keepAssetInView(assetId), delay);
+      }
       return true;
     } finally {
       timelineManager.isScrollingOnLoad = false;
     }
+  };
+
+  // n5: scroll the least to show the whole asset (scrollToAssetPosition stops at a partly visible one)
+  const keepAssetInView = (assetId: string) => {
+    const timelineMonth = timelineManager.getTimelineMonthByAssetId(assetId);
+    const position = timelineMonth ? getAssetPosition(assetId, timelineMonth) : undefined;
+    if (!position) {
+      return;
+    }
+    const { top, bottom } = timelineManager.visibleWindow;
+    if (position.top + position.height > bottom) {
+      timelineManager.scrollTo(position.top + position.height - (bottom - top));
+    } else if (position.top < top) {
+      timelineManager.scrollTo(position.top);
+    }
+  };
+
+  // n5: the asset's thumbnail on the screen: where it is on the page (the timeline's own window may lag behind quick
+  // comings and goings of the viewer), else in the timeline's own window
+  const assetInSight = (assetId: string) => {
+    // (this timeline's own: a kept tab's hidden photos may have it too)
+    const thumbnail = scrollableElement?.querySelector(
+      `[data-thumbnail-focus-container][data-asset="${CSS.escape(assetId)}"]`,
+    );
+    const box = thumbnail?.getBoundingClientRect();
+    if (box && box.height > 0 && box.bottom > 0 && box.top < innerHeight) {
+      return true;
+    }
+    const timelineMonth = timelineManager.getTimelineMonthByAssetId(assetId);
+    const position = timelineMonth ? getAssetPosition(assetId, timelineMonth) : undefined;
+    if (!position) {
+      return false;
+    }
+    const { top, bottom } = timelineManager.visibleWindow;
+    return isIntersecting(position.top, position.top + position.height, top, bottom);
   };
 
   const scrollToAsset = (asset: TimelineAsset) => {
@@ -224,7 +307,24 @@
         timelineManager.viewportWidth = rect.width;
       }
     }
+    // n5 (motion B): the viewer opened from the photos leaves them alone (they stay laid out under it, where they
+    // were: upstream had them hidden, their scroll lost, and went back to the top), and closing on a photo in sight
+    // leaves them where they are (the photo flew back into its thumbnail there). Paging in the viewer (from one photo
+    // to another, no way in or out) leaves them too: they follow the photo shown (the effect further down); upstream
+    // sent them to the top, and closing then jumped them to the photo
+    if (isAssetViewerRoute(page)) {
+      invisible = false;
+      return;
+    }
     const scrollTarget = assetViewerManager.gridScrollTarget?.at;
+    if (scrollTarget && hasNavigatedToOrFromAssetViewer && assetInSight(scrollTarget)) {
+      invisible = false;
+      // focus only: a focus scrolling a partly shown thumbnail into view would move the photos after all
+      scrollableElement
+        ?.querySelector<HTMLElement>(`[data-thumbnail-focus-container][data-asset="${CSS.escape(scrollTarget)}"]`)
+        ?.focus({ preventScroll: true, focusVisible: isTimelineJump || undefined });
+      return;
+    }
     const scrolled = scrollTarget ? await scrollAndLoadAsset(scrollTarget) : false;
     if (!scrolled) {
       timelineManager.scrollTo(scrollTarget ? lastVisibleScrollTop : 0);
@@ -247,7 +347,7 @@
   let lastVisibleScrollTop = 0;
 
   const setTopSectionHeight = (height: number) => {
-    if (!assetViewerManager.isViewing) {
+    if (height > 0 || !assetViewerManager.isViewing) {
       timelineManager.topSectionHeight = height;
     }
   };
@@ -255,13 +355,22 @@
   // beforeNavigate is only called AFTER a svelte route has already been loaded
   // and a new route is being navigated to. It will never be called on direct
   // navigations by the browser.
+  // n5: the photos of a kept tab (lib/n5/shell/kept-tabs.svelte.ts): hidden, they take no part in navigations
+  // (upstream's scroll after one sent them to the top, its viewer opened over another page's photo); shown again from
+  // another tab, they stay where they were, unless sent to a photo (?at=)
+  const kept = keptTab();
+  let shownBefore = true;
+  let isTimelineJump = false;
   beforeNavigate(({ from, to, shallow, type }) => {
+    shownBefore = !kept || kept.active;
+    if (!shownBefore) return;
     if (shallow && type === 'goto') return;
 
     timelineManager.suspendTransitions = true;
     const isNavigatingToAssetViewer = isAssetViewerRoute(to);
     const isNavigatingFromAssetViewer = isAssetViewerRoute(from);
     hasNavigatedToOrFromAssetViewer = isNavigatingToAssetViewer !== isNavigatingFromAssetViewer;
+    isTimelineJump = isNavigatingFromAssetViewer && type === 'link' && !!to?.url.searchParams.has('at');
   });
 
   // afterNavigate is only called after navigation to a new URL, {complete} will resolve
@@ -270,6 +379,11 @@
     if (shallow && type === 'goto') return;
 
     void complete.finally(() => {
+      if (kept && !kept.active) return;
+      if (kept && !shownBefore && !page.url.searchParams.has('at')) {
+        invisible = false;
+        return;
+      }
       const isAssetViewerPage = isAssetViewerRoute(page);
 
       // Set initial load state only once - if initialLoadWasAssetViewer is null, then
@@ -304,6 +418,7 @@
 
   // note: don't throttle, debounce, or otherwise make this function async - it causes flicker
   // this function scrolls the timeline to the specified month group and offset, based on scrubber interaction
+  let rulerEndTimer: ReturnType<typeof setTimeout> | undefined;
   const onScrub: ScrubberListener = (scrubberData) => {
     const { scrubberMonth, overallScrollPercent, scrubberMonthScrollPercent } = scrubberData;
 
@@ -311,6 +426,16 @@
     const leadOut = scrubberMonth === 'lead-out';
     const noMonth = !scrubberMonth;
 
+    // n5: the ruler drawn to its foot: the end (again once the last months have come in and taken their height)
+    if (ruler && noMonth && overallScrollPercent >= 0.999 && scrollableElement) {
+      const element = scrollableElement;
+      const toEnd = () => element.scrollTo({ top: element.scrollHeight });
+      toEnd();
+      clearTimeout(rulerEndTimer);
+      rulerEndTimer = setTimeout(toEnd, 500);
+      return;
+    }
+    clearTimeout(rulerEndTimer);
     if (noMonth || timelineManager.limitedScroll) {
       // edge case - scroll limited due to size of content, must adjust - use use the overall percent instead
       const maxScroll = timelineManager.maxScrollPercent;
@@ -335,11 +460,31 @@
     }
   };
 
+  // n5: the month whose photos run under the lower edge of what covers the top
+  let topMonth: TimelineMonth | undefined;
+  const reportTopMonth = () => {
+    if (!onTopMonth || !scrollableElement) {
+      return;
+    }
+    const month = itemAt(timelineManager.months, scrollableElement.scrollTop + (scrubberInset?.top ?? 0), (m) => m.top);
+    if (month !== topMonth) {
+      topMonth = month;
+      onTopMonth(month);
+    }
+  };
+  // again as the months come and their heights change (no scroll then)
+  $effect(() => {
+    void timelineManager.months.length;
+    void timelineManager.topSectionHeight;
+    reportTopMonth();
+  });
+
   // note: don't throttle, debounce, or otherwise make this function async - it causes flicker
   const handleTimelineScroll = () => {
     if (!scrollableElement) {
       return;
     }
+    reportTopMonth();
     if (!assetViewerManager.isViewing) {
       lastVisibleScrollTop = scrollableElement.scrollTop;
     }
@@ -425,6 +570,44 @@
 
     assetInteraction.selectAll = timelineManager.assetCount === assetInteraction.assets.length;
   };
+
+  // n5: the days' «all selected» after a finger selected a run
+  const syncDayGroups = () => {
+    for (const month of timelineManager.months) {
+      if (!month.isLoaded) {
+        continue;
+      }
+      for (const day of month.timelineDays) {
+        if (day.getAssets().every((asset) => assetInteraction.hasSelectedAsset(asset.id))) {
+          assetInteraction.addGroupToMultiselectGroup(day.groupTitle);
+        } else {
+          assetInteraction.removeGroupFromMultiselectGroup(day.groupTitle);
+        }
+      }
+    }
+    assetInteraction.selectAll = timelineManager.assetCount === assetInteraction.assets.length;
+  };
+  $effect(() => {
+    const element = scrollableElement;
+    if (!fingerSelect || !element) {
+      return;
+    }
+    return touchSelect(element, {
+      order: () => timelineManager.months.flatMap((month) => (month.isLoaded ? month.getAssets() : [])),
+      isSelected: (id) => assetInteraction.hasSelectedAsset(id),
+      select: (asset, on) =>
+        on ? handleSelectAsset(asset) : assetInteraction.removeAssetFromMultiselectGroup(asset.id),
+      selecting: () => assetInteraction.selectionActive,
+      inset: () => scrubberInset ?? { top: 0, bottom: 0 },
+      done: syncDayGroups,
+    });
+  });
+  // while selecting, a sideways drag is the finger's (above), an upright one the browser's scrolling
+  $effect(() => {
+    if (fingerSelect && scrollableElement) {
+      scrollableElement.style.touchAction = assetInteraction.selectionActive ? 'pan-y' : '';
+    }
+  });
 
   const onSelectAssets = async (asset: TimelineAsset) => {
     if (!asset) {
@@ -534,12 +717,17 @@
   });
 
   $effect(() => {
-    if (!(assetViewerManager.asset && assetViewerManager.isViewing)) {
+    if (!(assetViewerManager.asset && assetViewerManager.isViewing) || (kept && !kept.active)) {
       return;
     }
 
     const { localDateTime } = getTimes(assetViewerManager.asset.fileCreatedAt, DateTime.local().offset / 60);
-    void timelineManager.loadTimelineMonth({ year: localDateTime.year, month: localDateTime.month });
+    // n5 (motion B): the photos under the viewer follow the photo shown (out of sight): a drag down shows its place
+    // and closing flies back into its thumbnail, as on iOS
+    const asset = toTimelineAsset(assetViewerManager.asset);
+    void timelineManager
+      .loadTimelineMonth({ year: localDateTime.year, month: localDateTime.month })
+      .then(() => scrollToAsset(asset));
   });
 
   const assetSelectHandler = (
@@ -604,12 +792,17 @@
   {onEscape}
 />
 
-{#if timelineManager.months.length > 0}
+{#if ruler && !scrubber && timelineManager.months.length > 0}
+  <DeskRuler grid={scrollableElement} months={timelineManager.months} />
+{:else if scrubber && timelineManager.months.length > 0}
   <Scrubber
     {timelineManager}
     height={timelineManager.viewportHeight}
     timelineTopOffset={timelineManager.topSectionHeight}
     timelineBottomOffset={timelineManager.bottomSectionHeight}
+    insetTop={scrubberInset?.top}
+    insetBottom={scrubberInset?.bottom}
+    {ruler}
     {timelineScrollPercent}
     {viewportTopMonthScrollPercent}
     {viewportTopMonth}
@@ -634,7 +827,8 @@
 <section
   id="asset-grid"
   class={['h-full scrollbar-hidden overflow-y-auto outline-none', { 'm-0': isEmpty }, { 'ms-0': !isEmpty }]}
-  style:margin-inline-end={(usingMobileDevice ? 0 : scrubberWidth) + 'px'}
+  style:margin-inline-end={(scrubber ? (usingMobileDevice ? 0 : scrubberWidth) : gutter) + 'px'}
+  style:margin-inline-start={gutter ? gutter + 'px' : undefined}
   tabindex="-1"
   bind:clientHeight={timelineManager.viewportHeight}
   bind:clientWidth={timelineManager.viewportWidth}
@@ -642,8 +836,10 @@
   onscroll={() => (handleTimelineScroll(), timelineManager.updateSlidingWindow(), updateIsScrolling())}
 >
   <section id="virtual-timeline" class:invisible style:height={timelineManager.totalViewerHeight + 'px'}>
+    <!-- n5: data-n5-top: the new photos page carries it along when it changes level (lib/n5/lens/LensZoom.svelte) -->
     <section
       bind:clientHeight={null, setTopSectionHeight}
+      data-n5-top
       class:invisible
       style:position="absolute"
       style:left="0"
@@ -735,7 +931,7 @@
 </section>
 
 <Portal target="body">
-  {#if assetViewerManager.isViewing}
+  {#if assetViewerManager.isViewing && (!kept || kept.active)}
     <TimelineAssetViewer bind:invisible {timelineManager} {withStacked} {isShared} {album} {person} />
   {/if}
 </Portal>

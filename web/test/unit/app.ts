@@ -235,8 +235,10 @@ export const createApp = () => {
       createButton: button('create_tag'),
       editButton: button('edit_tag'),
       deleteButton: button('delete_tag'),
-      explorerLink: (name: string) => sidebar.getByRole('link', { name, exact: true }),
-      child: (name: string) => main.getByRole('link', { name, exact: true }),
+      explorerLink: (name: string) =>
+        main.getByRole('navigation', { name: 'tags' }).getByRole('link', { name, exact: true }),
+      child: (name: string) =>
+        main.getByRole('link', { name, exact: true }).filter({ has: page.getByRole('paragraph') }),
       form: {
         tagInput: page.getByLabelText('tag', { exact: true }),
         nameInput: page.getByLabelText('name', { exact: true }),
@@ -256,7 +258,8 @@ export const createApp = () => {
       disableButton: button('workflow_logging_disable'),
     },
     workflows: {
-      menuButton: (index: number) => page.getByRole('button', { name: 'open', exact: true }).nth(index),
+      menuButton: (index: number) =>
+        main.getByRole('link').getByRole('button', { name: 'open', exact: true }).nth(index),
       deleteMenuItem: page.getByRole('menuitem', { name: 'delete', exact: true }),
     },
     trash: {

@@ -1,9 +1,9 @@
 <script lang="ts">
+  import EmptyPlaceholder from '#lib/components/shared-components/EmptyPlaceholder.svelte';
   import { PlacesGroupBy, type PlacesViewSettings } from '#lib/stores/preferences.store.ts';
   import { type PlacesGroup } from '#lib/utils/places-utils.ts';
   import { normalizeSearchString } from '#lib/utils/string-utils.ts';
   import { type AssetResponseDto } from '@immich/sdk';
-  import { Icon } from '@immich/ui';
   import { mdiMapMarkerOff } from '@mdi/js';
   import { groupBy } from 'lodash-es';
   import { t } from 'svelte-i18n';
@@ -96,10 +96,6 @@
     {/each}
   {/if}
 {:else}
-  <div class="flex min-h-[calc(66vh-11rem)] w-full place-content-center items-center dark:text-white">
-    <div class="flex flex-col content-center items-center text-center">
-      <Icon icon={mdiMapMarkerOff} size="3.5em" />
-      <p class="mt-5 text-3xl font-medium">{$t('no_places')}</p>
-    </div>
-  </div>
+  <!-- n5: the neutral empty state -->
+  <EmptyPlaceholder text={$t('no_places')} icon={mdiMapMarkerOff} class="mx-auto mt-10" />
 {/if}

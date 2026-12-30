@@ -30,6 +30,13 @@
 
   const transitionDuration = $derived(manager.suspendTransitions && !$isUploading ? 0 : 150);
   const scaleDuration = $derived(transitionDuration === 0 ? 0 : transitionDuration + 100);
+
+  // n5: with transitions suspended (a change of layout) neither runs: at duration 0 flip and scale still read every
+  // photo's computed style, between the photos leaving the DOM, one forced style recalc each (~300 ms on a phone for
+  // a change of level on the new photos page)
+  const move: typeof flip = (node, fromTo, params) =>
+    params?.duration === 0 ? { duration: 0 } : flip(node, fromTo, params);
+  const leave: typeof scale = (node, params) => (params?.duration === 0 ? { duration: 0 } : scale(node, params));
 </script>
 
 <!-- Image grid -->
@@ -46,8 +53,8 @@
       style:inset-inline-start={position.left + 'px'}
       style:width={position.width + 'px'}
       style:height={position.height + 'px'}
-      out:scale|global={{ start: 0.1, duration: scaleDuration }}
-      animate:flip={{ duration: transitionDuration }}
+      out:leave={{ start: 0.1, duration: scaleDuration }}
+      animate:move={{ duration: transitionDuration }}
     >
       {@render thumbnail({ asset, position })}
       {@render customThumbnailLayout?.(asset)}

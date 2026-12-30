@@ -9,6 +9,7 @@ import {
   Tags,
 } from 'exiftool-vendored';
 import geotz from 'geo-tz';
+import { isInFootageRoot } from 'src/n5/footage-root.js';
 import { LoggingRepository } from 'src/repositories/logging.repository.js';
 import { mimeTypes } from 'src/utils/mime-types.js';
 
@@ -203,7 +204,10 @@ export class MetadataRepository {
   }
 
   readTags(path: string): Promise<ImmichTags> {
-    const options: ReadTaskOptions | undefined = mimeTypes.isVideo(path) ? { readArgs: ['-ee'] } : undefined;
+    // n5: footage is read from the file header only: walking the per-frame metadata (-ee) of a multi-GB DJI clip times
+    // out, and the capture time then falls back to the file date (the end of the recording)
+    const options: ReadTaskOptions | undefined =
+      mimeTypes.isVideo(path) && !isInFootageRoot(path) ? { readArgs: ['-ee'] } : undefined;
 
     return this.exiftool.read(path, options).catch((error) => {
       this.logger.warn(`Error reading exif data (${path}): ${error}\n${error?.stack}`);

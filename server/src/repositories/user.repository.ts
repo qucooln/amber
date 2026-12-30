@@ -6,6 +6,7 @@ import { InjectKysely } from 'nestjs-kysely';
 import { columns } from 'src/database.js';
 import { DummyValue, GenerateSql } from 'src/decorators.js';
 import { AssetType, AssetVisibility, UserStatus } from 'src/enum.js';
+import { INTERNAL_USER_EMAIL_DOMAIN } from 'src/n5/space.constants.js';
 import { DB } from 'src/schema/index.js';
 import { UserTable } from 'src/schema/tables/user.table.js';
 import type { UserMetadata, UserMetadataItem } from 'src/types.js';
@@ -173,14 +174,18 @@ export class UserRepository {
     { name: 'without deleted', params: [{ withDeleted: false }] },
   )
   getList({ id, withDeleted }: UserListFilter = {}) {
-    return this.db
-      .selectFrom('user')
-      .select(columns.userAdmin)
-      .select(withMetadata)
-      .$if(!withDeleted, (eb) => eb.where('user.deletedAt', 'is', null))
-      .$if(!!id, (eb) => eb.where('user.id', '=', id!))
-      .orderBy('createdAt', 'desc')
-      .execute();
+    return (
+      this.db
+        .selectFrom('user')
+        .select(columns.userAdmin)
+        .select(withMetadata)
+        .$if(!withDeleted, (eb) => eb.where('user.deletedAt', 'is', null))
+        .$if(!!id, (eb) => eb.where('user.id', '=', id!))
+        // n5: internal users of footage spaces are not people, keep them out of user lists and pickers
+        .where('user.email', 'not ilike', `%@${INTERNAL_USER_EMAIL_DOMAIN}`)
+        .orderBy('createdAt', 'desc')
+        .execute()
+    );
   }
 
   async create(dto: Insertable<UserTable>) {

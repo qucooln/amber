@@ -16,6 +16,7 @@
   <MenuOption
     {icon}
     text={title}
+    actionShortcuts={action.shortcuts}
     {disabled}
     {...getLinkProps(action)}
     onClick={(event: Event) => action.onAction?.({ event, action })}

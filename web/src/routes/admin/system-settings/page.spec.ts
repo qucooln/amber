@@ -6,6 +6,17 @@ import { page, userEvent } from 'vitest/browser';
 import Page from './+page.svelte';
 import { load } from './+page.ts';
 
+test('offers only Amber release notes, with no upstream switch or channel', async ({ router, render }) => {
+  await router.goto(Route.systemSettings());
+  await render(Page, load);
+  await page.getByRole('button', { name: /Amber release notes/ }).click();
+  const link = page.getByRole('link', { name: 'Amber release notes' });
+  await expect.element(link).toHaveAttribute('href', 'https://github.com/qucooln/amber/releases');
+  expect(document.body.textContent).not.toContain('version.immich.cloud');
+  expect(document.querySelector('a[href*="immich-app/immich/releases"]')).toBeNull();
+  expect(document.body.textContent).not.toContain('Enable version check');
+});
+
 describe('user settings', () => {
   test.beforeEach(async ({ router, render, app }) => {
     await router.goto(Route.systemSettings());

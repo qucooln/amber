@@ -1,5 +1,6 @@
 <script lang="ts">
   import { cleanClass } from '#lib';
+  import LiveBadge from '#lib/n5/viewer/LiveBadge.svelte';
   import { Icon, LoadingSpinner } from '@immich/ui';
   import { mdiAlertCircleOutline, mdiPauseCircleOutline, mdiPlayCircleOutline } from '@mdi/js';
   import { Duration } from 'luxon';
@@ -10,10 +11,9 @@
     durationInSeconds?: number;
     enablePlayback?: boolean;
     playbackOnIconHover?: boolean;
-    showTime?: boolean;
+    live?: boolean;
+    compact?: boolean;
     curve?: boolean;
-    playIcon?: string;
-    pauseIcon?: string;
     class?: ClassValue;
   }
 
@@ -22,10 +22,9 @@
     durationInSeconds = 0,
     enablePlayback = $bindable(false),
     playbackOnIconHover = false,
-    showTime = true,
+    live = false,
+    compact = false,
     curve = false,
-    playIcon = mdiPlayCircleOutline,
-    pauseIcon = mdiPauseCircleOutline,
     class: className,
   }: Props = $props();
 
@@ -93,7 +92,7 @@
 <div
   class="@container absolute inset-x-0 top-0 flex place-items-center justify-end gap-1 text-xs font-medium text-white text-shadow-[1px_1px_6px_rgb(0_0_0)]"
 >
-  {#if showTime}
+  {#if !live}
     <span class="hidden pt-2 tabular-nums @min-[100px]:inline">
       {#if remainingSeconds < 60}
         {Duration.fromObject({ seconds: remainingSeconds }).toFormat('m:ss')}
@@ -107,20 +106,27 @@
 
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <span
-    class="pe-2 pt-2 drop-shadow-[1px_1px_6px_rgb(0_0_0)] @max-[99px]:scale-75 @max-[99px]:pe-1 @max-[99px]:pt-1"
+    class={live
+      ? [
+          'flex pe-1.5 pt-1.5 @max-[99px]:pe-1 @max-[99px]:pt-1',
+          playbackOnIconHover && 'pointer-events-auto relative z-3',
+        ]
+      : 'pe-2 pt-2 drop-shadow-[1px_1px_6px_rgb(0_0_0)] @max-[99px]:scale-75 @max-[99px]:pe-1 @max-[99px]:pt-1'}
     onmouseenter={onMouseEnter}
     onmouseleave={onMouseLeave}
   >
-    {#if enablePlayback}
+    {#if live}
+      <LiveBadge {compact} playing={enablePlayback && !loading && !error} failed={enablePlayback && error} />
+    {:else if enablePlayback}
       {#if loading}
         <LoadingSpinner size="large" />
       {:else if error}
         <Icon icon={mdiAlertCircleOutline} size="24" class="text-red-600" />
       {:else}
-        <Icon icon={pauseIcon} size="24" />
+        <Icon icon={mdiPauseCircleOutline} size="24" />
       {/if}
     {:else}
-      <Icon icon={playIcon} size="24" />
+      <Icon icon={mdiPlayCircleOutline} size="24" />
     {/if}
   </span>
 </div>

@@ -11,10 +11,15 @@
   import SetVisibilityAction from '#lib/components/timeline/actions/SetVisibilityAction.svelte';
   import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
   import { TimelineManager } from '#lib/managers/timeline-manager/timeline-manager.svelte.ts';
+  import { userSettings } from '#lib/n5/settings/user-settings.svelte.ts';
+  import PhotoAction from '#lib/n5/theme/PhotoAction.svelte';
   import { getAssetBulkActions } from '#lib/services/asset.service.ts';
-  import { ActionButton, CommandPaletteDefaultProvider } from '@immich/ui';
+  import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
+  import { CommandPaletteDefaultProvider } from '@immich/ui';
   import { mdiDotsVertical } from '@mdi/js';
+  import { onMount } from 'svelte';
   import { t } from 'svelte-i18n';
+  import { goto } from '$app/navigation';
   import type { PageData } from './$types';
 
   interface Props {
@@ -22,6 +27,14 @@
   }
 
   let { data }: Props = $props();
+
+  // n5: on a computer favorites are the photos page's own lens, not a second timeline (the phone
+  // keeps upstream's page). Only the new photos page reads that lens: with upstream's, this page stays
+  onMount(() => {
+    if (!mediaQueryManager.maxMd && userSettings.value.lensPhotos) {
+      void goto('/photos?mark=fav', { replace: true });
+    }
+  });
 
   let timelineManager = $state<TimelineManager>() as TimelineManager;
   const options = { isFavorite: true, withStacked: true };
@@ -51,11 +64,11 @@
   <AssetSelectControlBar>
     {const Actions = $derived(getAssetBulkActions($t))}
     <CommandPaletteDefaultProvider name={$t('assets')} actions={Object.values(Actions)} />
-    <ActionButton action={Actions.Favorite} />
-    <ActionButton action={Actions.Unfavorite} />
-    <ActionButton action={Actions.CreateSharedLink} />
+    <PhotoAction action={Actions.Favorite} />
+    <PhotoAction action={Actions.Unfavorite} />
+    <PhotoAction action={Actions.CreateSharedLink} />
     <SelectAllAction {timelineManager} assetInteraction={assetMultiSelectManager} />
-    <ActionButton action={Actions.AddToAlbum} />
+    <PhotoAction action={Actions.AddToAlbum} />
     <ButtonContextMenu icon={mdiDotsVertical} title={$t('menu')}>
       <DownloadAction menuItem />
       <ActionMenuItem action={Actions.ChangeDate} />

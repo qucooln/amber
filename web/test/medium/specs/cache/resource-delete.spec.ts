@@ -11,7 +11,7 @@ test('album page goes to the album list when the album is deleted elsewhere', as
   data.deleteAlbum(album.id);
   await api.emitResourceEvent({ deleted: [`/albums/${album.id}`] });
 
-  await expect(app.albums.createAlbumButton).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New', exact: true })).toBeVisible();
   expect(new URL(page.url()).pathname).toBe(Route.albums());
   expect(api.getAlbumInfo.calls).toHaveLength(1);
 });

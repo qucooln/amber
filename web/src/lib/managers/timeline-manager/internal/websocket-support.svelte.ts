@@ -37,11 +37,23 @@ export class WebsocketSupport {
       websocketEvents.on('on_asset_update', (asset) =>
         this.#addPendingChanges({ type: 'update', values: [toTimelineAsset(asset)] }),
       ),
+      websocketEvents.on('on_asset_hidden', (id) => {
+        // Linking a Live Photo hides just its clip. Drop any earlier, still
+        // throttled upload of that clip, but let a future unlink show it again.
+        for (const change of this.#pendingChanges) {
+          if (change.type === 'add' || change.type === 'update') {
+            change.values = change.values.filter((asset) => asset.id !== id);
+          }
+        }
+        this.#timelineManager.hideAsset(id);
+      }),
       websocketEvents.on('on_asset_delete', (id: string) => this.#addPendingChanges({ type: 'delete', values: [id] })),
     );
   }
 
   disconnectWebsocketEvents() {
+    this.#processPendingChanges.cancel();
+    this.#pendingChanges = [];
     for (const unsubscribe of this.#unsubscribers) {
       unsubscribe();
     }

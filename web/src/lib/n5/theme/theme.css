@@ -1,0 +1,57 @@
+/*
+ * n5: the theme color. Written once below (three numbers, 0–255); everything else is derived from it:
+ * our own state colors and Immich's primary (app.css variables and the @immich/ui scale), which was purple.
+ * Unlayered so it wins over both @layer base blocks.
+ */
+
+/* the one line to change: dark amber #D4963F */
+:root {
+  --n5-accent-r: 212;
+  --n5-accent-g: 150;
+  --n5-accent-b: 63;
+}
+
+/* ---- derived: do not edit below ---- */
+:root,
+.light {
+  --n5-accent-rgb: var(--n5-accent-r) var(--n5-accent-g) var(--n5-accent-b);
+  --n5-accent: rgb(var(--n5-accent-rgb));
+  --n5-accent-bg: rgb(var(--n5-accent-rgb) / 0.15);
+  --n5-accent-line: rgb(var(--n5-accent-rgb) / 0.55);
+  --n5-accent-text: color-mix(in oklch, var(--n5-accent) 55%, white);
+  /* the check / text on a filled accent; set to white when the accent is a dark color */
+  --n5-on-accent: #1a1206;
+  /* on white the accent is too light to read: a deeper shade carries text, links and filled buttons */
+  --n5-accent-deep: color-mix(in oklch, var(--n5-accent) 64%, black);
+
+  --immich-primary: calc(var(--n5-accent-r) * 0.6) calc(var(--n5-accent-g) * 0.6) calc(var(--n5-accent-b) * 0.6);
+  --immich-dark-primary: var(--n5-accent-rgb);
+
+  /* light: 50 is the palest, 500 the deep shade, 950 the darkest */
+  --immich-ui-primary-50: color-mix(in oklch, var(--n5-accent) 10%, white);
+  --immich-ui-primary-100: color-mix(in oklch, var(--n5-accent) 20%, white);
+  --immich-ui-primary-200: color-mix(in oklch, var(--n5-accent) 36%, white);
+  --immich-ui-primary-300: color-mix(in oklch, var(--n5-accent) 56%, white);
+  --immich-ui-primary-400: color-mix(in oklch, var(--n5-accent) 80%, white);
+  --immich-ui-primary-500: var(--n5-accent-deep);
+  --immich-ui-primary-600: color-mix(in oklch, var(--n5-accent) 54%, black);
+  --immich-ui-primary-700: color-mix(in oklch, var(--n5-accent) 44%, black);
+  --immich-ui-primary-800: color-mix(in oklch, var(--n5-accent) 34%, black);
+  --immich-ui-primary-900: color-mix(in oklch, var(--n5-accent) 25%, black);
+  --immich-ui-primary-950: color-mix(in oklch, var(--n5-accent) 17%, black);
+}
+
+.dark {
+  /* dark: the scale runs the other way, 500 is the accent itself, 950 the palest */
+  --immich-ui-primary-950: color-mix(in oklch, var(--n5-accent) 18%, white);
+  --immich-ui-primary-900: color-mix(in oklch, var(--n5-accent) 34%, white);
+  --immich-ui-primary-800: color-mix(in oklch, var(--n5-accent) 52%, white);
+  --immich-ui-primary-700: color-mix(in oklch, var(--n5-accent) 70%, white);
+  --immich-ui-primary-600: color-mix(in oklch, var(--n5-accent) 85%, white);
+  --immich-ui-primary-500: var(--n5-accent);
+  --immich-ui-primary-400: color-mix(in oklch, var(--n5-accent) 72%, black);
+  --immich-ui-primary-300: color-mix(in oklch, var(--n5-accent) 58%, black);
+  --immich-ui-primary-200: color-mix(in oklch, var(--n5-accent) 44%, black);
+  --immich-ui-primary-100: color-mix(in oklch, var(--n5-accent) 30%, black);
+  --immich-ui-primary-50: color-mix(in oklch, var(--n5-accent) 22%, black);
+}

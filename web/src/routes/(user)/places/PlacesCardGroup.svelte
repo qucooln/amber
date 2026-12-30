@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { inLibrary } from '#lib/n5/shell/nav-model.ts';
   import { Route } from '#lib/route.ts';
   import { placesViewSettings } from '#lib/stores/preferences.store.ts';
   import { getAssetMediaUrl } from '#lib/utils.ts';
@@ -40,7 +41,7 @@
     <div class="flex flex-row flex-wrap gap-4">
       {#each places as item (item.id)}
         {const city = item.exifInfo?.city}
-        <a class="relative" href={Route.search({ city })} draggable="false">
+        <a class="relative" href={inLibrary(Route.search({ city }))} draggable="false">
           <div
             class="flex w-[calc((100vw-(72px+5rem))/2)] max-w-39 justify-center overflow-hidden rounded-xl brightness-75 filter"
           >

@@ -1,8 +1,9 @@
 <script lang="ts">
   import type { AssetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
   import { TimelineManager } from '#lib/managers/timeline-manager/timeline-manager.svelte.ts';
+  import PhotoButton from '#lib/n5/theme/PhotoButton.svelte';
   import { selectAllAssets } from '#lib/utils/asset-utils.ts';
-  import { Button, IconButton } from '@immich/ui';
+  import { Button } from '@immich/ui';
   import { mdiSelectAll, mdiSelectRemove } from '@mdi/js';
   import { t } from 'svelte-i18n';
 
@@ -29,5 +30,5 @@
 {#if withText}
   <Button leadingIcon={icon} size="medium" color="secondary" variant="ghost" {onclick}>{label}</Button>
 {:else}
-  <IconButton shape="round" color="secondary" variant="ghost" aria-label={label} {icon} {onclick} />
+  <PhotoButton aria-label={label} {icon} active={allAssetsSelected} {onclick} />
 {/if}

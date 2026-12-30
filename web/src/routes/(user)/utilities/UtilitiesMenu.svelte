@@ -26,7 +26,7 @@
 
   {#each links as link (link.href)}
     <a href={link.href} class="flex w-full items-center gap-4 p-4 hover:bg-gray-100 dark:hover:bg-immich-dark-gray">
-      <span><Icon icon={link.icon} class="text-primary" size="24" /> </span>
+      <span><Icon icon={link.icon} class="text-n5-muted" size="24" /> </span>
       {link.label}
     </a>
   {/each}
@@ -41,7 +41,7 @@
     class="flex w-full items-center gap-4 p-4 hover:bg-gray-100 dark:hover:bg-immich-dark-gray"
   >
     <span>
-      <Icon icon={mdiLinkEdit} class="text-immich-primary dark:text-immich-dark-primary" size="24" />
+      <Icon icon={mdiLinkEdit} class="text-n5-muted" size="24" />
     </span>
     {$t('obtainium_configurator')}
   </button>
@@ -51,7 +51,7 @@
     class="flex w-full items-center gap-4 p-4 hover:bg-gray-100 dark:hover:bg-immich-dark-gray"
   >
     <span>
-      <Icon icon={mdiCellphoneArrowDownVariant} class="text-immich-primary dark:text-immich-dark-primary" size="24" />
+      <Icon icon={mdiCellphoneArrowDownVariant} class="text-n5-muted" size="24" />
     </span>
     {$t('app_download_links')}
   </button>

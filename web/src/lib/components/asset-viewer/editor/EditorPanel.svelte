@@ -63,8 +63,11 @@
   ])}
 />
 
-<section class="dark relative flex h-full flex-col p-2 pt-3 dark:bg-immich-dark-bg dark:text-immich-dark-fg">
-  <HStack class="me-4 justify-between">
+<section
+  data-n5-editor
+  class="dark relative flex h-full flex-col p-2 pt-3 dark:bg-immich-dark-bg dark:text-immich-dark-fg"
+>
+  <div data-n5-editor-header class="me-4 flex items-center justify-between gap-2">
     <HStack>
       <IconButton
         shape="round"
@@ -77,15 +80,15 @@
       <p class="text-lg text-immich-fg capitalize dark:text-immich-dark-fg">{$t('editor')}</p>
     </HStack>
     <Button shape="round" size="small" onclick={applyEdits} loading={editManager.isApplyingEdits}>{$t('save')}</Button>
-  </HStack>
+  </div>
 
-  <section>
+  <section data-n5-editor-tools>
     {#if editManager.selectedTool}
       <editManager.selectedTool.component />
     {/if}
   </section>
   <div class="flex-1"></div>
-  <section class="p-4">
+  <section data-n5-editor-footer class="p-4">
     <Button
       variant="outline"
       onclick={() => editManager.resetAllChanges()}

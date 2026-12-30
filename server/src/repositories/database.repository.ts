@@ -495,6 +495,7 @@ export class DatabaseRepository {
   private createMigrator(): Migrator {
     return new Migrator({
       db: this.db,
+      migrationTableSchema: 'public',
       migrationLockTableName: 'kysely_migrations_lock',
       allowUnorderedMigrations: this.configRepository.isDev(),
       migrationTableName: 'kysely_migrations',

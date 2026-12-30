@@ -1,6 +1,7 @@
 <script lang="ts">
   import { languageManager } from '#lib/managers/language-manager.svelte.ts';
-  import { Icon, shortcuts } from '@immich/ui';
+  import PhotoIcon from '#lib/n5/theme/PhotoIcon.svelte';
+  import { shortcuts } from '@immich/ui';
   import { mdiChevronLeft, mdiChevronRight } from '@mdi/js';
   import { t } from 'svelte-i18n';
   import NavigationArea from '../NavigationArea.svelte';
@@ -12,13 +13,8 @@
   let { onNextAsset }: Props = $props();
 </script>
 
-<svelte:window
-  {@attach shortcuts([
-    { shortcut: { key: 'ArrowRight' }, onShortcut: onNextAsset },
-    { shortcut: { key: 'd' }, onShortcut: onNextAsset },
-  ])}
-/>
+<svelte:window {@attach shortcuts([{ shortcut: { key: 'd' }, onShortcut: onNextAsset }])} />
 
 <NavigationArea onClick={onNextAsset} label={$t('view_next_asset')}>
-  <Icon icon={languageManager.rtl ? mdiChevronLeft : mdiChevronRight} size="36" aria-hidden />
+  <PhotoIcon icon={languageManager.rtl ? mdiChevronLeft : mdiChevronRight} size={23} />
 </NavigationArea>

@@ -14,6 +14,7 @@ import { MockFetch } from '#test/unit/mocks/api.ts';
 import { resetPage, setPage } from '#test/unit/mocks/app-state.svelte.ts';
 import { MockConsole } from '#test/unit/mocks/logger.ts';
 import { MockRouter } from '#test/unit/mocks/router.ts';
+import { resetN5State } from '#test/unit/n5/reset.ts';
 import { setTranslations, toastManager } from '@immich/ui';
 import { isRedirect } from '@sveltejs/kit';
 import { tick, type Component } from 'svelte';
@@ -62,6 +63,7 @@ export class Mock {
       toastManager.setOptions(noToasts);
       localeSetting.set('default');
       assetViewerManager.closeActivityPanel();
+      resetN5State();
       queryClient.clear();
       resetPage();
       this.logger.teardown();

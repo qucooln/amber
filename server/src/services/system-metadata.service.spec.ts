@@ -50,6 +50,12 @@ describe(SystemMetadataService.name, () => {
     });
   });
 
+  it('does not expose an old upstream release from a restored database', async () => {
+    mocks.systemMetadata.get.mockResolvedValue({ checkedAt: '2024-01-01', releaseVersion: 'v99.0.0' });
+    await expect(sut.getVersionCheckState()).resolves.toEqual({ checkedAt: null, releaseVersion: null });
+    expect(mocks.systemMetadata.get).not.toHaveBeenCalled();
+  });
+
   describe('getReverseGeocodingState', () => {
     it('should get reverse geocoding state', async () => {
       mocks.systemMetadata.get.mockResolvedValue({ lastUpdate: '2024-01-01', lastImportFileName: 'foo.bar' });

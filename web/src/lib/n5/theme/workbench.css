@@ -1,0 +1,652 @@
+/*
+ * n5: the workbench look: neutral surfaces, the photos as the only color, the theme
+ * color only for state. Overrides upstream by its variables and a few stable hooks (data attributes, aria);
+ * unlayered so it wins over upstream's @layer base / utilities.
+ */
+
+@theme inline {
+  --color-n5-bg: var(--n5-bg);
+  --color-n5-surface: var(--n5-surface);
+  --color-n5-surface-2: var(--n5-surface-2);
+  --color-n5-fg: var(--n5-fg);
+  --color-n5-muted: var(--n5-muted);
+  --color-n5-faint: var(--n5-faint);
+  --color-n5-line: var(--n5-line);
+  /* the theme color (theme.css): only for state */
+  --color-n5-accent: var(--n5-accent);
+  --color-n5-accent-bg: var(--n5-accent-bg);
+  --color-n5-accent-line: var(--n5-accent-line);
+  --color-n5-accent-text: var(--n5-accent-text);
+  --color-n5-accent-deep: var(--n5-accent-deep);
+  --color-n5-on-accent: var(--n5-on-accent);
+}
+
+:root,
+.light {
+  --n5-bg: #ffffff;
+  /* the viewer's ground, as iPhone Photos: white in light mode, black in dark */
+  --n5-viewer-bg: #ffffff;
+  --n5-surface: #f4f4f5;
+  --n5-surface-2: #ececee;
+  --n5-fg: #111113;
+  --n5-muted: #6b6f78;
+  --n5-faint: #9a9ea6;
+  --n5-line: rgb(0 0 0 / 0.08);
+}
+
+.dark {
+  --n5-bg: #070708;
+  --n5-viewer-bg: #000000;
+  --n5-surface: #111113;
+  --n5-surface-2: #1a1a1d;
+  --n5-fg: #f4f4f5;
+  --n5-muted: #8b8f98;
+  --n5-faint: #5b5f67;
+  --n5-line: rgb(255 255 255 / 0.08);
+
+  /* upstream's dark canvas, panels and "subtle" (it had a blue-violet tint) */
+  --immich-dark-bg: 7 7 8;
+  --immich-dark-gray: 26 26 29;
+  --immich-ui-light: #070708;
+  --immich-ui-dark: #f4f4f5;
+  --immich-ui-gray: #1a1a1d;
+  --immich-ui-default-border: rgb(255 255 255 / 0.08);
+}
+
+/* the current page in the sidebar: a quiet white, not the theme color (that is for selection and filters) */
+.dark a[aria-current='page'].bg-primary\/10 {
+  background-color: rgb(255 255 255 / 0.07);
+  color: var(--n5-fg);
+}
+
+/* a selected thumbnail keeps its size and shape: a theme color outline and a filled check */
+[data-thumbnail-focus-container][data-selected] {
+  border-radius: 3px;
+  outline: 3px solid var(--n5-accent);
+  outline-offset: -3px;
+}
+[data-thumbnail-focus-container][data-selected] .scale-\[0\.85\] {
+  scale: 1;
+}
+[data-thumbnail-focus-container][data-selected] .rounded-xl {
+  border-radius: 3px;
+}
+[data-thumbnail-focus-container][data-selected] img {
+  opacity: 0.72;
+}
+[data-thumbnail-focus-container] button[role='checkbox'][aria-checked='true'] > div {
+  background: var(--n5-on-accent);
+}
+[data-thumbnail-focus-container] button[role='checkbox'][aria-checked='true'] svg {
+  color: var(--n5-accent);
+}
+/* n5: the computer's ring (Thumbnail.svelte): its tick dark on the accent */
+[data-thumbnail-focus-container] button[role='checkbox'][aria-checked='true'] [data-n5-check] svg {
+  color: #1a1206;
+}
+
+/* the selection bar floats at the bottom, over the photos */
+[data-n5-selection-bar] > [data-testid='control-bar'] {
+  position: fixed;
+  inset: auto 0.625rem 1.625rem;
+  z-index: 20;
+  width: auto;
+  max-width: 40rem;
+  margin-inline: auto;
+  padding: 0;
+}
+/* Photo tools use the same geometry on a selection, an open photo and its menus. */
+[data-n5-photo-tool] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  cursor: pointer;
+  color: var(--n5-fg);
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease,
+    transform 0.14s ease;
+}
+[data-n5-photo-icon] {
+  flex: none;
+}
+[data-n5-photo-tool]:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+[data-n5-photo-tool]:hover,
+[data-n5-viewer-nav]:hover {
+  background: color-mix(in srgb, var(--n5-fg) 8%, var(--n5-bg));
+}
+[data-n5-photo-tool]:is([aria-pressed='true'], [aria-expanded='true']) {
+  background: var(--n5-accent-bg);
+  color: var(--n5-nav-active, var(--n5-accent-deep));
+}
+.dark [data-n5-photo-tool]:is([aria-pressed='true'], [aria-expanded='true']) {
+  color: var(--n5-accent-text);
+}
+[data-n5-photo-tool][data-danger]:hover,
+[data-n5-photo-menu] [data-danger]:is(:hover, [data-active]) {
+  background: rgb(225 67 60 / 0.11);
+  color: light-dark(#b7352f, #ff9590);
+}
+[data-n5-photo-tool]:focus-visible,
+[data-n5-viewer-nav]:focus-visible,
+[data-n5-live-control]:focus-visible {
+  outline: 2px solid var(--n5-accent);
+  outline-offset: -2px;
+  border-radius: 9px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-n5-photo-tool]:not(:disabled):active {
+    transform: scale(0.93);
+  }
+}
+
+[data-n5-photo-menu],
+[data-n5-selection-bar] > [data-testid='control-bar'] > nav {
+  background: color-mix(in srgb, var(--n5-bg) 56%, var(--n5-surface-2));
+  color: var(--n5-fg);
+  border: 1px solid var(--n5-line);
+  border-radius: 14px;
+  box-shadow:
+    0 10px 36px rgb(0 0 0 / 0.13),
+    0 1px 5px rgb(0 0 0 / 0.08);
+}
+[data-n5-photo-menu] {
+  min-width: 218px;
+  max-width: min(330px, calc(100vw - 16px));
+  scrollbar-width: thin;
+}
+[data-n5-photo-menu] [role='menu'] {
+  padding: 5px;
+  gap: 1px;
+}
+[data-n5-photo-menu] [role='menuitem'] {
+  min-height: 35px;
+  padding: 7px 11px;
+  gap: 11px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  background: transparent;
+  color: var(--n5-fg);
+  border-radius: 8px;
+}
+[data-n5-photo-menu] [role='menuitem'] svg {
+  opacity: 0.84;
+}
+[data-n5-photo-menu] [role='menuitem']:is([data-active], :hover) {
+  background: color-mix(in srgb, var(--n5-fg) 7%, transparent);
+}
+[data-n5-photo-menu] hr {
+  margin: 4px 7px;
+  border-color: var(--n5-line);
+}
+[data-n5-photo-menu] hr:first-child,
+[data-n5-photo-menu] hr:last-child,
+[data-n5-photo-menu] hr + hr {
+  display: none;
+}
+[data-n5-selection-bar] > [data-testid='control-bar'] > nav {
+  padding: 6px;
+  gap: 5px;
+  min-height: 0;
+}
+[data-n5-selected-count] {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+[data-n5-viewer-nav] {
+  background: color-mix(in srgb, var(--n5-bg) 80%, transparent);
+  color: var(--n5-fg);
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.09);
+  transition: background-color 0.16s;
+}
+[data-n5-viewer-bar] {
+  gap: 8px;
+  color: var(--n5-fg);
+}
+[data-n5-viewer-bar] [data-n5-live-control] {
+  margin-inline-end: auto;
+}
+[data-n5-viewer-bar] [data-testid='asset-viewer-navbar-actions'] {
+  scrollbar-width: none;
+  gap: 2px;
+}
+.n5-tool-split {
+  height: 17px;
+  width: 1px;
+  margin-inline: 4px;
+  background: color-mix(in srgb, var(--n5-fg) 14%, transparent);
+}
+@media (768px <= width < 998px) {
+  #immich-asset-viewer:has([data-n5-detail-panel]) [data-n5-viewer-title] {
+    display: none;
+  }
+  #immich-asset-viewer:has([data-n5-detail-panel]) [data-n5-viewer-bar] {
+    gap: 4px;
+    padding-inline: 5px;
+  }
+  #immich-asset-viewer:has([data-n5-detail-panel]) [data-testid='asset-viewer-navbar-actions'] {
+    gap: 0;
+  }
+  #immich-asset-viewer:has([data-n5-detail-panel]) [data-testid='asset-viewer-navbar-actions'] [data-n5-photo-tool] {
+    width: 28px;
+  }
+}
+@media (width >= 768px) {
+  [data-n5-viewer-bar] :is([data-n5-viewer-back], [data-testid='asset-viewer-navbar-actions']) {
+    background: color-mix(in srgb, var(--n5-bg) 93%, transparent);
+    padding: 4px;
+    border: 1px solid var(--n5-line);
+    border-radius: 13px;
+    box-shadow: 0 2px 10px rgb(0 0 0 / 0.045);
+  }
+  [data-n5-viewer-back] {
+    min-width: 44px;
+  }
+  [data-n5-viewer-title] {
+    padding-inline-end: 9px;
+  }
+  [data-n5-viewer-bar] [data-testid='asset-viewer-navbar-actions'] {
+    flex: 0 0 auto;
+    max-width: calc(100% - 52px);
+    margin-inline-start: auto;
+  }
+  [data-n5-selection-bar] > [data-testid='control-bar'] > nav > :first-child {
+    gap: 4px;
+    padding-inline-end: 14px;
+    border-inline-end: 1px solid var(--n5-line);
+  }
+  [data-n5-selection-bar] > [data-testid='control-bar'] > nav > :nth-child(2) {
+    display: none;
+  }
+  [data-n5-selection-bar] > [data-testid='control-bar'] > nav > :last-child {
+    overflow-x: auto;
+    max-width: 100%;
+    scrollbar-width: thin;
+  }
+}
+@media (width < 768px) {
+  [data-n5-photo-menu] [role='menuitem'] {
+    min-height: 44px;
+    font-size: 14px;
+  }
+  [data-n5-viewer-bar] [data-n5-photo-tool] {
+    width: 40px;
+    height: 42px;
+  }
+  [data-n5-viewer-bar] [data-n5-photo-tool] svg {
+    width: 22px;
+    height: 22px;
+  }
+  [data-n5-viewer-bar] [data-testid='asset-viewer-navbar-actions'] {
+    padding-inline: 6px;
+    gap: 0;
+    overflow-x: auto;
+  }
+}
+@media (hover: none) and (pointer: coarse) {
+  [data-n5-viewer-bar] [data-n5-live-control] {
+    margin-inline-end: auto;
+  }
+}
+/* the count there is plain information, not state */
+[data-n5-selection-bar] .text-primary {
+  color: var(--n5-fg);
+}
+
+/* n5: on a computer every action of the bar says its name beside its
+   icon (upstream's aria-labels), the bar as wide as they need */
+@media (width >= 768px) {
+  [data-n5-selection-bar] > [data-testid='control-bar'] {
+    max-width: min(64rem, calc(100% - 2rem));
+    width: max-content;
+  }
+  [data-n5-selection-bar] > [data-testid='control-bar'] > nav > :last-child {
+    gap: 2px;
+  }
+  [data-n5-selection-bar] > [data-testid='control-bar'] > nav > :last-child button[aria-label] {
+    width: auto;
+    height: 2rem;
+    padding-inline: 0.5rem 0.625rem;
+    border-radius: 8px;
+    gap: 0.375rem;
+  }
+  [data-n5-selection-bar] > [data-testid='control-bar'] > nav > :last-child button[aria-label] svg {
+    width: 17px;
+    height: 17px;
+    flex: none;
+  }
+  [data-n5-selection-bar] > [data-testid='control-bar'] > nav > :last-child button[aria-label]::after {
+    content: attr(aria-label);
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+}
+
+/* phone: the selection bar is the bottom panel that replaces the tab bar: a first row with «close» and how many are
+   selected, then the actions spread out, each with its name under a fixed size icon (the names are upstream's
+   aria-labels; its icons are sized in % of the button, so they are pinned here) */
+@media (width < 768px) {
+  [data-n5-selection-bar] > [data-testid='control-bar'] {
+    inset: auto 0 0;
+    max-width: none;
+  }
+  [data-n5-selection-bar] > [data-testid='control-bar'] > nav {
+    flex-wrap: wrap;
+    row-gap: 0;
+    min-height: 0;
+    border-radius: 0;
+    border-width: 1px 0 0;
+    padding: 0.25rem 0.5rem calc(0.375rem + env(safe-area-inset-bottom));
+  }
+  [data-n5-selection-bar] > [data-testid='control-bar'] > nav > :first-child {
+    flex: 1 0 100%;
+    height: 2.5rem;
+  }
+  [data-n5-selection-bar] > [data-testid='control-bar'] > nav > :first-child svg {
+    width: 20px;
+    height: 20px;
+  }
+  [data-n5-selection-bar] > [data-testid='control-bar'] > nav > :nth-child(2) {
+    display: none;
+  }
+  [data-n5-selection-bar] > [data-testid='control-bar'] > nav > :last-child {
+    flex: 1 0 100%;
+    margin: 0;
+    justify-content: space-around;
+    gap: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  [data-n5-selection-bar] > [data-testid='control-bar'] > nav > :last-child button[aria-label] {
+    flex-direction: column;
+    flex-shrink: 0;
+    width: auto;
+    min-width: 3.5rem;
+    height: auto;
+    padding: 0.375rem 0.25rem;
+    border-radius: 0.625rem;
+    gap: 0.25rem;
+  }
+  [data-n5-selection-bar] > [data-testid='control-bar'] > nav > :last-child button[aria-label] svg {
+    width: 22px;
+    height: 22px;
+    flex: none;
+  }
+  [data-n5-selection-bar] > [data-testid='control-bar'] > nav > :last-child button[aria-label]::after {
+    content: attr(aria-label);
+    font-size: 10.5px;
+    font-weight: 400;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+}
+
+/* ---- the viewer on a phone (Amber, design 12-viewer / 13-viewer-info): the top bar keeps «back» and the menu, the
+   actions sit in a bar at the bottom, the info panel comes up from the bottom ---- */
+@media (width < 767.98px) {
+  /* the drop shadow is a filter, which would pin the bottom bar to the top bar instead of the screen */
+  [data-n5-viewer-bar] {
+    filter: none;
+  }
+  [data-n5-viewer-bar] [data-testid='asset-viewer-navbar-actions'] {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 20;
+    margin: 0;
+    justify-content: space-around;
+    overflow-x: auto;
+    padding: 0.7rem 6px calc(0.7rem + env(safe-area-inset-bottom));
+    background: linear-gradient(to top, color-mix(in srgb, var(--n5-viewer-bg) 70%, transparent), transparent);
+  }
+  /* the photo or video stops above that bar, so a video's own controls (play, time, progress) sit over it, not under
+     it; only while the bar is there (not in a slideshow) */
+  :has(> * > [data-n5-viewer-bar]) > [data-testid='viewer-content'] {
+    margin-bottom: calc(4rem + env(safe-area-inset-bottom));
+  }
+  [data-n5-detail-panel] {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 30;
+    width: auto !important;
+    max-height: 72dvh;
+    border-top: 1px solid var(--n5-line);
+    border-radius: 16px 16px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+/* n5: on a touch screen the viewer shows no «back» at its top, nor the shade it sat on over the top of the photo: a drag
+   down closes it, as in iPhone Photos (viewer-motion.svelte.ts), and the top takes no touch, so a drag may start
+   there. Nor the ‹ › arrows over the photo's sides: a swipe pages. «back» and the arrows stay for assistive tech (out
+   of sight), and in sight for a panorama, which a drag turns round */
+@media (hover: none) and (pointer: coarse) {
+  #immich-asset-viewer:not(:has(.psv-container)) [data-n5-viewer-bar] {
+    pointer-events: none;
+  }
+  #immich-asset-viewer:not(:has(.psv-container)) [data-n5-viewer-bar] [data-testid='asset-viewer-navbar-actions'] {
+    pointer-events: auto;
+  }
+  #immich-asset-viewer:not(:has(.psv-container)) [data-n5-viewer-shade] {
+    display: none;
+  }
+  #immich-asset-viewer:not(:has(.psv-container)) [data-n5-viewer-back],
+  #immich-asset-viewer:not(:has(.psv-container)) [data-n5-viewer-nav] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* phone: the timelines scroll on their own; keep their last row clear of the tab bar (50px + the home indicator) */
+@media (width < 768px) {
+  #virtual-timeline {
+    margin-bottom: calc(50px + env(safe-area-inset-bottom));
+  }
+}
+
+/* a phone's page header: its title right under the status bar (the page starts below it, ShellFrame), 4px clear of
+   it; where no status bar is over the page, 12px down, below the top edge strip (app.html) */
+@media (width < 768px) {
+  [data-n5-page-header] {
+    padding-top: max(4px, calc(12px - env(safe-area-inset-top)));
+  }
+  /* the photos' own header floats over them, placed by LibraryFilterView */
+  [data-n5-photos-header] {
+    padding-top: 0;
+  }
+}
+
+/* the iPhone's top safe area (viewport-fit=cover) for what covers the whole screen: the viewer's bar, memories,
+   upstream's control bars (choosing photos for an album…) and its dialogs, full screen on a phone. Zero where the
+   status bar does not overlap the page, so nothing moves there */
+[data-n5-viewer-bar] {
+  margin-top: env(safe-area-inset-top);
+}
+[data-testid='memory-viewer'] {
+  padding-top: env(safe-area-inset-top);
+}
+@media (width < 768px) {
+  /* upstream's floating bar (choosing photos for an album, merging faces…) right under the status bar, whether or not
+     the page around it already starts below it */
+  [data-testid='control-bar'] {
+    position: fixed;
+    top: env(safe-area-inset-top);
+    inset-inline: 0;
+  }
+  /* a memory fills the screen between the status bar and the home indicator, its way down to the photos in view */
+  [data-n5-memory-stage] {
+    height: calc(100dvh - 224px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+}
+@media (width < 640px) {
+  /* @immich/ui's dialogs are sheets from the bottom on a phone (motion B): the page shows dimmed above them, below the
+     status bar; the card reaches over the home indicator */
+  [data-dialog-content] {
+    padding-top: calc(env(safe-area-inset-top) + 24px);
+  }
+  [data-dialog-content] > div {
+    justify-content: flex-end;
+  }
+  [data-dialog-content] > div > div {
+    height: auto !important;
+    max-height: 100%;
+    border-radius: 16px 16px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+/* ---- motion (Amber, scheme B, lib/n5/theme/motion.ts) ---- */
+/* the viewer opening, closing or dragged: its black goes to a backdrop that fades (viewer-motion.svelte.ts) */
+#immich-asset-viewer[data-n5-moving] {
+  background: transparent !important;
+}
+/* touches show the app's own pressed states, not iOS's grey box */
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+/* a long press on a picture selects it, not iOS's own preview and copy menu */
+[data-thumbnail-focus-container],
+[data-thumbnail-focus-container] img,
+[data-n5-page] img {
+  -webkit-touch-callout: none;
+}
+/* pressed, as on iOS: after a moment (a scroll may be starting, which cancels it), a thumbnail dims and a control
+   fades a little; let go and they come back softly */
+[data-thumbnail-focus-container] {
+  transition: opacity 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+[data-thumbnail-focus-container]:active {
+  opacity: 0.85;
+  transition: opacity 0ms linear 90ms;
+}
+:is(button, a, [role='button']):not(:disabled):not(#asset-grid *):active {
+  opacity: 0.7;
+  transition: opacity 0ms linear 60ms;
+}
+
+/* the selection's action bar rises as the tab bar sinks (TabBar), a little after it */
+@media (prefers-reduced-motion: no-preference) {
+  [data-n5-selection-bar] > [data-testid='control-bar'] {
+    animation: n5-rise 250ms cubic-bezier(0.32, 0.72, 0, 1) 50ms backwards;
+  }
+  /* a photo selected: its check pops */
+  [data-thumbnail-focus-container] [role='checkbox'][aria-checked='true'] > div {
+    animation: n5-pop 300ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  /* dialogs: a sheet rises on a phone; on a computer the card grows a little into place */
+  @media (width < 640px) {
+    [data-dialog-content][data-state='open'] {
+      animation: n5-rise 400ms cubic-bezier(0.32, 0.72, 0, 1);
+    }
+  }
+  @media (width >= 640px) {
+    [data-dialog-content][data-state='open'] > div > div {
+      animation: n5-grow 200ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+  }
+  [data-dialog-overlay][data-state='open'] {
+    animation: n5-fade-in 250ms linear;
+  }
+  /* @immich/ui's menus (bits-ui): from their button, a little bigger and clearer */
+  [data-menu-content][data-state='open'] {
+    animation: n5-grow-menu 200ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+}
+@keyframes n5-rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes n5-pop {
+  from {
+    transform: scale(0.6);
+  }
+}
+@keyframes n5-grow {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes n5-grow-menu {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+@keyframes n5-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* @immich/ui's toasts (top right, on the body): on a phone under the status bar, across */
+@media (width < 640px) {
+  body > .z-60.absolute.flex-col.items-end {
+    top: env(safe-area-inset-top);
+    left: 0;
+    right: 0;
+    align-items: stretch;
+  }
+}
+
+/* a touch screen: no tooltips (they are for a pointer hovering) and no focus rings on the viewer's buttons (iOS takes
+   the focus a dialog or the viewer gives its first button for a keyboard's, and the ring and the tooltip stayed on) */
+@media (hover: none) {
+  [data-tooltip-content] {
+    display: none !important;
+  }
+  #immich-asset-viewer :is(button, a, video, hls-video):is(:focus, :focus-visible) {
+    outline: none !important;
+    box-shadow: none !important;
+  }
+}
+
+/* n5 (motion B): paging — while a copy on the strip of film stands in for the photo shown, the viewer's own is hidden
+   (it changes to the next photo underneath; lib/n5/viewer/viewer-motion.svelte.ts) */
+#immich-asset-viewer[data-n5-paging] [data-n5-photo-box],
+#immich-asset-viewer[data-n5-paging] media-controller,
+#immich-asset-viewer[data-n5-paging] video,
+#immich-asset-viewer[data-n5-paging] hls-video {
+  visibility: hidden;
+}
+
+/* a video on the viewer's own ground (white in light mode, as iPhone Photos), not in a black box of the player's own */
+#immich-asset-viewer media-controller {
+  --media-background-color: transparent;
+}
+/* n5 (motion B): a video's player moving (dragged down, flying back): no black box of its own, the page under shows
+   around the picture as it does around a photo (viewer-motion.svelte.ts) */
+#immich-asset-viewer[data-n5-moving] media-controller {
+  --media-background-color: transparent;
+  background-color: transparent;
+}
+
+/* n5: photos dragged to the sidebar (desk/photo-drag.ts): where they can go has a
+   line on its left, the one under the pointer lights up */
+.n5-dragging-items [data-n5-drop='favorites'],
+.n5-dragging-items [data-n5-drop-album] {
+  box-shadow: inset 2px 0 0 var(--n5-accent);
+}
+.n5-dragging-items .n5-drop-over {
+  background: var(--n5-accent-bg) !important;
+  box-shadow: inset 0 0 0 1.5px var(--n5-accent);
+}

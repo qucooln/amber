@@ -1,9 +1,10 @@
 <script lang="ts">
   import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
+  import PhotoButton from '#lib/n5/theme/PhotoButton.svelte';
   import { executeMutation } from '#lib/queries/client.ts';
   import { removeSharedLinkAssetsMutation } from '#lib/queries/shared-link.query.ts';
   import { type SharedLinkResponseDto } from '@immich/sdk';
-  import { IconButton, shortcut, toastManager } from '@immich/ui';
+  import { shortcut, toastManager } from '@immich/ui';
   import { mdiDeleteOutline } from '@mdi/js';
   import { t } from 'svelte-i18n';
 
@@ -33,11 +34,4 @@
 
 <svelte:window {@attach shortcut({ shortcut: { key: 'Delete' }, onShortcut: onAction })} />
 
-<IconButton
-  shape="round"
-  color="secondary"
-  variant="ghost"
-  aria-label={$t('remove_from_shared_link')}
-  onclick={onAction}
-  icon={mdiDeleteOutline}
-/>
+<PhotoButton aria-label={$t('remove_from_shared_link')} onclick={onAction} icon={mdiDeleteOutline} />

@@ -15,6 +15,9 @@
   import { memoryManager } from '#lib/managers/memory-manager.svelte.ts';
   import { onResourceDelete } from '#lib/managers/resource-manager.svelte.ts';
   import type { TimelineAsset, Viewport } from '#lib/managers/timeline-manager/types.ts';
+  import { memoryExit } from '#lib/n5/shell/kept-tabs.svelte.ts';
+  import PhotoAction from '#lib/n5/theme/PhotoAction.svelte';
+  import PhotoButton from '#lib/n5/theme/PhotoButton.svelte';
   import { getAssetInfoQuery } from '#lib/queries/asset.query.ts';
   import { createPreloadedQuery, createQuery } from '#lib/queries/client.ts';
   import { searchMemoriesQuery } from '#lib/queries/memory.query.ts';
@@ -24,7 +27,7 @@
   import { getAssetMediaUrl, handlePromiseError, memoryLaneTitle } from '#lib/utils.ts';
   import { fromISODateTimeUTC, toTimelineAsset } from '#lib/utils/timeline-util.ts';
   import { AssetMediaSize, AssetTypeEnum, MemoryType } from '@immich/sdk';
-  import { ActionButton, CommandPaletteDefaultProvider, Icon, IconButton, Text, shortcuts } from '@immich/ui';
+  import { CommandPaletteDefaultProvider, Icon, IconButton, Text, shortcuts } from '@immich/ui';
   import {
     mdiCakeVariant,
     mdiCardsOutline,
@@ -110,7 +113,8 @@
     });
   };
 
-  const handleEscape = async () => goto(memoryManager.memoriesHref);
+  const closeHref = () => memoryExit() ?? memoryManager.memoriesHref;
+  const handleEscape = async () => goto(closeHref());
   const handleSelectAll = () =>
     assetMultiSelectManager.selectAssets(current?.memory.assets.map((a) => toTimelineAsset(a)) || []);
 
@@ -293,20 +297,13 @@
       {const Actions = $derived(getAssetBulkActions($t))}
       <CommandPaletteDefaultProvider name={$t('assets')} actions={Object.values(Actions)} />
 
-      <ActionButton action={Actions.CreateSharedLink} />
-      <IconButton
-        shape="round"
-        color="secondary"
-        variant="ghost"
-        aria-label={$t('select_all')}
-        icon={mdiSelectAll}
-        onclick={handleSelectAll}
-      />
+      <PhotoAction action={Actions.CreateSharedLink} />
+      <PhotoButton aria-label={$t('select_all')} icon={mdiSelectAll} onclick={handleSelectAll} />
 
-      <ActionButton action={Actions.AddToAlbum} />
+      <PhotoAction action={Actions.AddToAlbum} />
 
-      <ActionButton action={Actions.Favorite} />
-      <ActionButton action={Actions.Unfavorite} />
+      <PhotoAction action={Actions.Favorite} />
+      <PhotoAction action={Actions.Unfavorite} />
 
       <ButtonContextMenu icon={mdiDotsVertical} title={$t('menu')}>
         <DownloadAction menuItem />
@@ -355,7 +352,7 @@
             icon={mdiClose}
             aria-label={$t('close')}
             size="large"
-            href={memoryManager.memoriesHref}
+            href={closeHref()}
           />
           <p class="flex items-center gap-2 text-lg">
             {#if current.memory.type === MemoryType.Birthday}
@@ -450,6 +447,7 @@
     <!-- Viewer -->
     <section class="overflow-hidden pt-6 md:pt-0" bind:clientHeight={viewerHeight}>
       <div
+        data-n5-memory-stage
         class="ms-[-100%] box-border flex h-[calc(100vh-224px)] w-[300%] items-center justify-center gap-10 overflow-hidden md:h-[calc(100vh-180px)]"
       >
         <!-- PREVIOUS MEMORY -->

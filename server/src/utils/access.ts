@@ -195,7 +195,12 @@ const checkOtherAccess = async (access: AccessRepository, request: OtherAccessRe
         auth.user.id,
         ids.difference(isOwner).difference(isAlbum),
       );
-      return isOwner.union(isAlbum).union(isPartner);
+      // n5: footage space members
+      const isSpace = await access.n5Space.checkMemberAssetAccess(
+        auth.user.id,
+        ids.difference(isOwner).difference(isAlbum).difference(isPartner),
+      );
+      return isOwner.union(isAlbum).union(isPartner).union(isSpace);
     }
 
     case Permission.AssetShare: {
@@ -219,7 +224,12 @@ const checkOtherAccess = async (access: AccessRepository, request: OtherAccessRe
         auth.user.id,
         ids.difference(isOwner).difference(isAlbum),
       );
-      return isOwner.union(isAlbum).union(isPartner);
+      // n5: footage space members
+      const isSpace = await access.n5Space.checkMemberAssetAccess(
+        auth.user.id,
+        ids.difference(isOwner).difference(isAlbum).difference(isPartner),
+      );
+      return isOwner.union(isAlbum).union(isPartner).union(isSpace);
     }
 
     case Permission.AssetDownload: {
@@ -229,11 +239,19 @@ const checkOtherAccess = async (access: AccessRepository, request: OtherAccessRe
         auth.user.id,
         ids.difference(isOwner).difference(isAlbum),
       );
-      return isOwner.union(isAlbum).union(isPartner);
+      // n5: footage space members
+      const isSpace = await access.n5Space.checkMemberAssetAccess(
+        auth.user.id,
+        ids.difference(isOwner).difference(isAlbum).difference(isPartner),
+      );
+      return isOwner.union(isAlbum).union(isPartner).union(isSpace);
     }
 
     case Permission.AssetUpdate: {
-      return await access.asset.checkOwnerAccess(auth.user.id, ids, auth.session?.hasElevatedPermission);
+      const isOwner = await access.asset.checkOwnerAccess(auth.user.id, ids, auth.session?.hasElevatedPermission);
+      // n5: footage space members may rate and describe footage
+      const isSpace = await access.n5Space.checkMemberAssetAccess(auth.user.id, ids.difference(isOwner));
+      return isOwner.union(isSpace);
     }
 
     case Permission.AssetDelete: {
@@ -362,7 +380,12 @@ const checkOtherAccess = async (access: AccessRepository, request: OtherAccessRe
     case Permission.TimelineRead: {
       const isOwner = ids.has(auth.user.id) ? new Set([auth.user.id]) : new Set<string>();
       const isPartner = await access.timeline.checkPartnerAccess(auth.user.id, ids.difference(isOwner));
-      return isOwner.union(isPartner);
+      // n5: footage space members see the timeline of the space's internal user
+      const isSpace = await access.n5Space.checkMemberTimelineAccess(
+        auth.user.id,
+        ids.difference(isOwner).difference(isPartner),
+      );
+      return isOwner.union(isPartner).union(isSpace);
     }
 
     case Permission.TimelineDownload: {

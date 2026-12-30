@@ -1,4 +1,5 @@
 import type { TimelineAsset } from '#lib/managers/timeline-manager/types.ts';
+import { squareGridLayout } from '#lib/n5/workbench/square-grid.ts';
 import { getAssetRatio } from '#lib/utils/asset-utils.ts';
 import { isTimelineAsset, isTimelineAssets } from '#lib/utils/timeline-util.ts';
 import { TUNABLES } from '#lib/utils/tunables.ts';
@@ -8,7 +9,7 @@ import createJustifiedLayout from 'justified-layout';
 
 const useWasm = TUNABLES.LAYOUT.WASM;
 
-type CommonJustifiedLayout = {
+export type CommonJustifiedLayout = {
   containerWidth: number;
   containerHeight: number;
   getTop(boxIdx: number): number;
@@ -23,12 +24,19 @@ export type CommonLayoutOptions = {
   rowWidth: number;
   spacing: number;
   heightTolerance: number;
+  // n5: equal squares instead of justified rows (the phone timeline)
+  squareGrid?: boolean;
+  // n5: the squares' size on a computer (as many columns as fit it; without, the phone's three)
+  squareSize?: number;
 };
 
 export function getJustifiedLayoutFromAssets(
   assets: TimelineAsset[] | AssetResponseDto[],
   options: CommonLayoutOptions,
 ): CommonJustifiedLayout {
+  if (options.squareGrid) {
+    return squareGridLayout(assets.length, options.rowWidth, options.squareSize);
+  }
   if (useWasm) {
     return isTimelineAssets(assets) ? wasmLayoutFromTimeline(assets, options) : wasmLayoutFromDto(assets, options);
   }

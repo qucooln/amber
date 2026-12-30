@@ -229,7 +229,7 @@ const updatedConfig = Object.freeze<SystemConfig>({
     extractEmbedded: false,
   },
   newVersionCheck: {
-    enabled: true,
+    enabled: false,
     channel: ReleaseChannel.Stable,
   },
   trash: {
@@ -321,6 +321,22 @@ describe(SystemConfigService.name, () => {
       });
 
       await expect(sut.getAdminConfig()).resolves.toEqual(updatedConfig);
+    });
+
+    it('ignores legacy upstream checks from the database, config file and environment', async () => {
+      const legacy = { newVersionCheck: { enabled: true } };
+      mocks.config.getEnv.mockReturnValue(
+        mockEnvData({
+          configFile: 'config.json',
+          configOverrides: { IMMICH_CONFIG_NEW_VERSION_CHECK_ENABLED: 'true' },
+        }),
+      );
+      mocks.systemMetadata.get.mockResolvedValue(legacy);
+      mocks.systemMetadata.readFile.mockResolvedValue(JSON.stringify(legacy));
+
+      const config = await sut.getAdminConfig();
+      expect(config.newVersionCheck.enabled).toBe(false);
+      expect(sut.getAdminConfigDefaults().newVersionCheck.enabled).toBe(false);
     });
 
     it('should layer the config file over the database', async () => {
@@ -805,6 +821,21 @@ describe(SystemConfigService.name, () => {
           { source: ConfigSource.Env, value: 35 },
         ],
         isEditable: false,
+      });
+    });
+
+    it('reports the legacy release settings as read-only', async () => {
+      mocks.systemMetadata.get.mockResolvedValue({
+        newVersionCheck: { enabled: true, channel: ReleaseChannel.ReleaseCandidate },
+      });
+      const fields = await sut.getAdminConfigFields();
+      expect(fields.find(({ key }) => key === 'newVersionCheck.enabled')).toMatchObject({
+        isEditable: false,
+        value: false,
+      });
+      expect(fields.find(({ key }) => key === 'newVersionCheck.channel')).toMatchObject({
+        isEditable: false,
+        value: ReleaseChannel.Stable,
       });
     });
 

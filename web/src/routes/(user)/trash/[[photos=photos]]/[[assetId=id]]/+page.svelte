@@ -8,10 +8,12 @@
   import SelectAllAction from '#lib/components/timeline/actions/SelectAllAction.svelte';
   import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
   import { TimelineManager } from '#lib/managers/timeline-manager/timeline-manager.svelte.ts';
+  import { n5t } from '#lib/n5/i18n.ts';
   import { createPreloadedQuery } from '#lib/queries/client.ts';
   import { getUserConfigQuery } from '#lib/queries/config-user.query.ts';
   import { Route } from '#lib/route.ts';
   import { getTrashActions } from '#lib/services/trash.service.ts';
+  import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
   import { handlePromiseError } from '#lib/utils.ts';
   import { t } from 'svelte-i18n';
   import { goto } from '$app/navigation';
@@ -42,14 +44,28 @@
     hideNavbar={assetMultiSelectManager.selectionActive}
     actions={assetMultiSelectManager.selectionActive ? [] : [Empty, RestoreAll]}
     title={data.meta.title}
+    description={mediaQueryManager.maxMd || !timelineManager?.assetCount
+      ? undefined
+      : $n5t('n5_trash_meta', { count: timelineManager.assetCount.toLocaleString(), days: config.trash.days })}
     scrollbar={false}
   >
-    <Timeline enableRouting={true} bind:timelineManager {options} assetInteraction={assetMultiSelectManager}>
-      <p class="p-4 font-medium text-gray-500/60 dark:text-gray-300/60">
-        {$t('trashed_items_will_be_permanently_deleted_after', {
-          values: { days: config.trash.days },
-        })}
-      </p>
+    <!-- n5: on a computer how many and when they go are
+         in the header, and no scrubber -->
+    <Timeline
+      enableRouting={true}
+      bind:timelineManager
+      {options}
+      assetInteraction={assetMultiSelectManager}
+      scrubber={mediaQueryManager.maxMd}
+      squares
+    >
+      {#if mediaQueryManager.maxMd}
+        <p class="p-4 font-medium text-gray-500/60 dark:text-gray-300/60">
+          {$t('trashed_items_will_be_permanently_deleted_after', {
+            values: { days: config.trash.days },
+          })}
+        </p>
+      {/if}
       {#snippet empty()}
         <EmptyPlaceholder text={$t('trash_no_results_message')} src={empty3Url} class="mx-auto mt-10" />
       {/snippet}

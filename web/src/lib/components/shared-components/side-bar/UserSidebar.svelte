@@ -1,8 +1,8 @@
 <script lang="ts">
   import BottomInfo from '#lib/components/shared-components/side-bar/BottomInfo.svelte';
-  import RecentAlbums from '#lib/components/shared-components/side-bar/RecentAlbums.svelte';
   import Sidebar from '#lib/components/sidebar/Sidebar.svelte';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
+  import AlbumTree from '#lib/n5/AlbumTree.svelte';
   import { createPreloadedQuery } from '#lib/queries/client.ts';
   import { getUserConfigQuery } from '#lib/queries/config-user.query.ts';
   import { Route } from '#lib/route.ts';
@@ -37,7 +37,6 @@
     mdiUploadOutline,
   } from '@mdi/js';
   import { t } from 'svelte-i18n';
-  import { fly } from 'svelte/transition';
 
   const query = createPreloadedQuery(getUserConfigQuery);
   const config = $derived(query.data);
@@ -71,6 +70,8 @@
     activeIcon={mdiAccountMultiple}
   />
 
+  <!-- n5: progress panels and saving to the photo library (over every page, nothing in the sidebar itself) -->
+
   <NavbarGroup title={$t('library')} size="tiny" />
 
   <NavbarItem title={$t('favorites')} href={Route.favorites()} icon={mdiHeartOutline} activeIcon={mdiHeart} />
@@ -82,9 +83,8 @@
     bind:expanded={$recentAlbumsDropdown}
   >
     {#snippet items()}
-      <span in:fly={{ y: -20 }} class="hidden md:block">
-        <RecentAlbums />
-      </span>
+      <!-- n5: all albums as a folder tree, also on phones (upstream: the 3 most recent albums, hidden below md) -->
+      <AlbumTree />
     {/snippet}
   </NavbarItem>
 

@@ -1,0 +1,68 @@
+name: ${AMBER_PROJECT:?Run the Amber installer first}
+
+services:
+  amber-server:
+    image: local/amber-server:${AMBER_COMMIT:?Missing Amber revision}
+    pull_policy: never
+    platform: linux/amd64
+    environment:
+      DB_HOSTNAME: database
+      DB_USERNAME: postgres
+      DB_DATABASE_NAME: amber
+      DB_PASSWORD: ${AMBER_DB_PASSWORD:?Missing database password}
+      REDIS_HOSTNAME: redis
+      IMMICH_PROJECTS_ROOT: /projects
+      IMMICH_CONFIG_NEW_VERSION_CHECK_ENABLED: 'false'
+      IMMICH_CONFIG_MAP_ENABLED: ${AMBER_MAP_ENABLED:-false}
+      IMMICH_CONFIG_MACHINE_LEARNING_ENABLED: ${AMBER_ML_ENABLED:-false}
+      IMMICH_CONFIG_MACHINE_LEARNING_FACIAL_RECOGNITION_ENABLED: ${AMBER_ML_FACES_ENABLED:-false}
+      IMMICH_CONFIG_MACHINE_LEARNING_CLIP_ENABLED: ${AMBER_ML_CLIP_ENABLED:-false}
+      IMMICH_CONFIG_MACHINE_LEARNING_OCR_ENABLED: ${AMBER_ML_OCR_ENABLED:-false}
+    volumes:
+      - ./library:/data
+      - ./cache:/cache
+      - ./projects:/projects
+    ports:
+      - '127.0.0.1:${AMBER_PORT:-2284}:2283'
+    depends_on:
+      database:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  database:
+    image: ghcr.io/immich-app/postgres:19-vectorchord1.5.0@sha256:863f1c5e9c787db7f8f3e3317eec2207d64d56e4798ef66b5cc7462f11e5cef4
+    environment:
+      POSTGRES_PASSWORD: ${AMBER_DB_PASSWORD:?Missing database password}
+      POSTGRES_USER: postgres
+      POSTGRES_DB: amber
+      POSTGRES_INITDB_ARGS: '--data-checksums'
+    volumes:
+      - ./postgres:/var/lib/postgresql/data
+    shm_size: 128mb
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres', '-d', 'amber']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  redis:
+    image: docker.io/valkey/valkey:9@sha256:3add1a336a920ea54770a001ab6feb3da5fceea96a40373a3a2cd469b815f0b7
+    volumes:
+      - ./redis:/data
+    healthcheck:
+      test: redis-cli ping | grep -q PONG || exit 1
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  immich-machine-learning:
+    profiles: [ml]
+    image: ${AMBER_ML_IMAGE:-local/amber-ml:reviewed}
+    pull_policy: never
+    volumes:
+      - ./model-cache:/cache
+    restart: unless-stopped

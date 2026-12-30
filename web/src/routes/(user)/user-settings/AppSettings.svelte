@@ -2,6 +2,8 @@
   import type { ComboBoxOption } from '#lib/components/shared-components/Combobox.svelte';
   import SettingsLanguageSelector from '#lib/components/shared-components/settings/SettingsLanguageSelector.svelte';
   import { fallbackLocale, locales } from '#lib/constants.ts';
+  import LibraryBadgeSetting from '#lib/n5/library/LibraryBadgeSetting.svelte';
+  import LibraryColorSetting from '#lib/n5/library/LibraryColorSetting.svelte';
   import {
     alwaysLoadOriginalFile,
     alwaysLoadOriginalVideo,
@@ -118,6 +120,10 @@
       >
         <Switch bind:checked={$showDeleteModal} />
       </Field>
+
+      <!-- n5: the camera badges on photo library thumbnails, and color restore of its log videos -->
+      <LibraryBadgeSetting />
+      <LibraryColorSetting />
     </div>
   </div>
 </section>

@@ -12,12 +12,13 @@
   import Portal from '#lib/elements/Portal.svelte';
   import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
   import { TimelineManager } from '#lib/managers/timeline-manager/timeline-manager.svelte.ts';
+  import PhotoAction from '#lib/n5/theme/PhotoAction.svelte';
   import { getAssetBulkActions } from '#lib/services/asset.service.ts';
   import { getStackBulkActions } from '#lib/services/stack.service.ts';
   import { mapSettings } from '#lib/stores/preferences.store.ts';
   import { type OnLink, type OnUnlink } from '#lib/utils/actions.ts';
   import { AssetVisibility } from '@immich/sdk';
-  import { ActionButton, CloseButton, CommandPaletteDefaultProvider, Icon } from '@immich/ui';
+  import { CloseButton, CommandPaletteDefaultProvider, Icon } from '@immich/ui';
   import { mdiDotsVertical, mdiImageMultiple } from '@mdi/js';
   import { ceil, floor } from 'lodash-es';
   import { t } from 'svelte-i18n';
@@ -107,13 +108,13 @@
 
   <Portal target="body">
     <AssetSelectControlBar>
-      <ActionButton action={Actions.CreateSharedLink} />
+      <PhotoAction action={Actions.CreateSharedLink} />
       <SelectAllAction {timelineManager} assetInteraction={assetMultiSelectManager} />
-      <ActionButton action={Actions.AddToAlbum} />
+      <PhotoAction action={Actions.AddToAlbum} />
 
       {#if assetMultiSelectManager.isAllUserOwned}
-        <ActionButton action={Actions.Favorite} />
-        <ActionButton action={Actions.Unfavorite} />
+        <PhotoAction action={Actions.Favorite} />
+        <PhotoAction action={Actions.Unfavorite} />
 
         <ButtonContextMenu icon={mdiDotsVertical} title={$t('menu')}>
           <DownloadAction menuItem />

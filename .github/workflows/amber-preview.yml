@@ -1,0 +1,66 @@
+name: Amber installation
+on:
+  workflow_dispatch:
+  push:
+    branches: ['prepare/amber-0.3.0', 'release/amber-*']
+    paths:
+      - '.github/workflows/amber-preview.yml'
+      - 'install.sh'
+      - 'docker/amber/**'
+      - 'server/Dockerfile'
+permissions:
+  contents: read
+concurrency:
+  group: amber-install-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  clean-install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/runner-space
+        with:
+          keep-android: 'false'
+      - name: Check kit integrity and directory isolation
+        run: bash docker/amber/test.sh
+      - name: Build and install in a fresh directory
+        run: bash install.sh "$RUNNER_TEMP/amber-demo"
+      - name: Check registration, compatibility and upgrade policy
+        run: |
+          python3 - <<'PY'
+          import json, secrets
+          from urllib.request import Request, urlopen
+
+          def api(path, body=None, token=None):
+              headers = {'Content-Type': 'application/json'}
+              if token:
+                  headers['Authorization'] = 'Bearer ' + token
+              request = Request('http://127.0.0.1:2284/api/' + path, headers=headers,
+                                data=json.dumps(body).encode() if body else None)
+              with urlopen(request, timeout=30) as response:
+                  return json.load(response)
+
+          assert api('server/ping')['res'] == 'pong'
+          assert isinstance(api('server/version')['major'], int)
+          account = dict(email='preview@example.com', password=secrets.token_hex(24))
+          api('auth/admin-sign-up', dict(name='Amber preview', **account))
+          token = api('auth/login', account)['accessToken']
+          config = api('admin/config', token=token)
+          assert config['newVersionCheck']['enabled'] is False
+          assert config['machineLearning']['enabled'] is False
+          assert config['map']['enabled'] is False
+          for path in ['server/version-check', 'system-metadata/version-check-state']:
+              state = api(path, token=token)
+              assert state['releaseVersion'] is None and state['checkedAt'] is None
+          PY
+      - name: Stop the temporary stack
+        if: always()
+        run: |
+          if [[ -f "$RUNNER_TEMP/amber-demo/.env" ]]; then
+            cd "$RUNNER_TEMP/amber-demo"
+            docker compose ps -a
+            docker compose down
+          fi

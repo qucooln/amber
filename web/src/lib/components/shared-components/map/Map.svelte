@@ -9,6 +9,7 @@
 </script>
 
 <script lang="ts">
+  // n5 (Amber): markers in white and black, the theme color only marks state
   import OnEvents from '#lib/components/OnEvents.svelte';
   import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
   import MapSettingsModal from '#lib/modals/MapSettingsModal.svelte';
@@ -444,7 +445,7 @@
         >
           {#snippet children({ feature })}
             <div
-              class="flex size-10 items-center justify-center rounded-full bg-immich-primary font-mono font-bold text-white opacity-90 shadow-lg transition-all duration-200 hover:bg-immich-dark-primary hover:text-immich-dark-bg"
+              class="flex size-10 items-center justify-center rounded-full border border-white/25 bg-black/80 font-mono font-bold text-white shadow-lg transition-all duration-200 hover:bg-white hover:text-black"
             >
               {feature.properties?.point_count?.toLocaleString()}
             </div>
@@ -461,11 +462,11 @@
         >
           {#snippet children({ feature }: { feature: Feature })}
             {#if useLocationPin}
-              <Icon icon={mdiMapMarker} size="50px" class="translate-y-[calc(5px-50%)] text-primary" />
+              <Icon icon={mdiMapMarker} size="50px" class="translate-y-[calc(5px-50%)] text-white drop-shadow-md" />
             {:else}
               <img
                 src={getAssetMediaUrl({ id: feature.properties?.id })}
-                class="size-15 rounded-full border-2 border-immich-primary bg-immich-primary object-cover shadow-lg transition-all duration-200 hover:scale-150 hover:border-immich-dark-primary"
+                class="size-15 rounded-full border-2 border-white bg-black object-cover shadow-lg transition-all duration-200 hover:scale-150"
                 alt={feature.properties?.city && feature.properties.country
                   ? $t('map_marker_for_image', {
                       values: { city: feature.properties.city, country: feature.properties.country },

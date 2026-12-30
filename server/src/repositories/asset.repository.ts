@@ -94,6 +94,8 @@ interface AssetBuilderOptions {
   withCoordinates?: boolean;
   hasCoordinates?: boolean;
   bbox?: BoundingBox;
+  // n5: only these assets (a filtered photos page: src/n5/library/library-set.service.ts)
+  n5AssetIds?: string[];
 }
 
 export interface TimeBucketOptions extends AssetBuilderOptions {
@@ -709,6 +711,7 @@ export class AssetRepository {
     return this.db
       .selectFrom('asset')
       .select(['asset.id', 'asset.ownerId'])
+      .$if(type === AssetType.Image, (qb) => qb.select('asset.livePhotoVideoId'))
       .innerJoin('asset_exif', 'asset.id', 'asset_exif.assetId')
       .where('id', '!=', asUuid(otherAssetId))
       .where('ownerId', '=', asUuid(ownerId))
@@ -812,6 +815,8 @@ export class AssetRepository {
             qb.where('asset.duplicateId', options.isDuplicate ? 'is not' : 'is', null),
           )
           .$if(!!options.tagId, (qb) => withTagId(qb, options.tagId!))
+          // n5
+          .$if(!!options.n5AssetIds, (qb) => qb.where('asset.id', '=', anyUuid(options.n5AssetIds!)))
           .$if(options.hasCoordinates !== undefined, (qb) => withCoordinatesFilter(qb, options.hasCoordinates!)),
       )
       .selectFrom('asset')
@@ -938,6 +943,8 @@ export class AssetRepository {
           )
           .$if(!!options.isTrashed, (qb) => qb.where('asset.status', '!=', AssetStatus.Deleted))
           .$if(!!options.tagId, (qb) => withTagId(qb, options.tagId!))
+          // n5
+          .$if(!!options.n5AssetIds, (qb) => qb.where('asset.id', '=', anyUuid(options.n5AssetIds!)))
           .orderBy(
             options.orderBy === AssetOrderBy.CreatedAt
               ? sql`"createdAt"`

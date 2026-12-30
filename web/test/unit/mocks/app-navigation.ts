@@ -5,7 +5,7 @@ import type { AfterNavigate } from '$app/navigation';
 const noop = () => {};
 const resolved = () => Promise.resolve();
 
-export const goto = (url: string | URL) => MockRouter.instance.goto(url);
+export const goto = vi.fn((url: string | URL) => MockRouter.instance.goto(url));
 
 export const afterNavigate = (callback: (navigation: AfterNavigate) => void) => {
   onMount(() => {

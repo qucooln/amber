@@ -1776,9 +1776,10 @@ describe(MetadataService.name, () => {
 
     it('should notify clients on live photo link', async () => {
       const motionAsset = AssetFactory.create({ type: AssetType.Video });
-      const asset = AssetFactory.create();
+      const asset = AssetFactory.create({ ownerId: motionAsset.ownerId });
       mocks.assetJob.getForMetadataExtraction.mockResolvedValue(getForMetadataExtraction(asset));
       mocks.asset.findLivePhotoMatch.mockResolvedValue(motionAsset);
+      mocks.asset.update.mockResolvedValue(getForAsset({ ...asset, livePhotoVideoId: motionAsset.id }));
       mockReadTags({ ContentIdentifier: 'CID' });
 
       await sut.handleMetadataExtraction({ id: asset.id });
@@ -1787,6 +1788,51 @@ describe(MetadataService.name, () => {
         userId: motionAsset.ownerId,
         assetId: motionAsset.id,
       });
+      // The arriving still already carries the link in its upload notification.
+      expect(mocks.websocket.clientSend).not.toHaveBeenCalled();
+    });
+
+    it('updates the owner’s existing still when its Live video arrives, once across rescans', async () => {
+      const photo = AssetFactory.create({ isFavorite: true });
+      const motion = AssetFactory.create({ type: AssetType.Video, ownerId: photo.ownerId });
+      const linked = { ...photo, livePhotoVideoId: motion.id };
+      mocks.media.probe.mockResolvedValue(videoInfoStub.videoStreamVertical2160p);
+      mocks.assetJob.getForMetadataExtraction.mockResolvedValue(getForMetadataExtraction(motion));
+      mocks.asset.findLivePhotoMatch.mockResolvedValueOnce(photo).mockResolvedValueOnce(linked);
+      mocks.asset.update.mockImplementation(({ id }) =>
+        Promise.resolve(getForAsset(id === photo.id ? linked : motion)),
+      );
+
+      for (const source of ['upload', undefined] as const) {
+        mockReadTags({ ContentIdentifier: 'CID' });
+        await sut.handleMetadataExtraction({ id: motion.id, source });
+      }
+
+      expect(mocks.event.emit).toHaveBeenCalledWith('AssetHide', { assetId: motion.id, userId: photo.ownerId });
+      expect(mocks.websocket.clientSend).toHaveBeenCalledExactlyOnceWith(
+        'on_asset_update',
+        photo.ownerId,
+        expect.objectContaining({ id: photo.id, livePhotoVideoId: motion.id, isFavorite: true }),
+      );
+      expect(mocks.asset.getByIdsWithAllRelationsButStacks).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { visibility: AssetVisibility.Locked },
+      { visibility: AssetVisibility.Hidden },
+      { deletedAt: new Date() },
+    ])('does not broadcast a private or trashed still when its video arrives (%o)', async (options) => {
+      const photo = AssetFactory.create(options);
+      const motion = AssetFactory.create({ type: AssetType.Video, ownerId: photo.ownerId });
+      mocks.media.probe.mockResolvedValue(videoInfoStub.videoStreamVertical2160p);
+      mocks.assetJob.getForMetadataExtraction.mockResolvedValue(getForMetadataExtraction(motion));
+      mocks.asset.findLivePhotoMatch.mockResolvedValue(photo);
+      mocks.asset.update.mockResolvedValue(getForAsset({ ...photo, livePhotoVideoId: motion.id }));
+      mockReadTags({ ContentIdentifier: 'CID' });
+
+      await sut.handleMetadataExtraction({ id: motion.id });
+
+      expect(mocks.websocket.clientSend).not.toHaveBeenCalled();
     });
 
     it('should search by libraryId', async () => {

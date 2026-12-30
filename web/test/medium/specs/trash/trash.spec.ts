@@ -69,19 +69,29 @@ test.describe('/trash', () => {
     }
   });
 
-  test('click the scrubber to jump to a month', async ({ page, data, app }) => {
+  test('the phone scrubber jumps to a month and stays hidden on desktop', async ({ page, data, app }) => {
     const assets = addTrash(data);
     await page.goto(Route.trash());
     const month = yearMonthOf(assets.at(-1)!);
+    await expect(app.timeline.thumbnail(assets[0])).toBeVisible();
+    await expect(app.timeline.scrubber(month)).toHaveCount(0);
     const nearby = new Set(adjacentYearMonths(month));
     const renderedNearby = async () => {
       const rendered = await app.timeline.renderedMonths();
       return rendered.some((yearMonth) => nearby.has(yearMonth));
     };
 
-    await app.timeline.scrubber(month).click({ force: true });
-
-    await expect.poll(renderedNearby).toBe(true);
+    const size = page.viewportSize();
+    try {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(app.timeline.scrubber(month)).toBeVisible();
+      await app.timeline.scrubber(month).click({ force: true });
+      await expect.poll(renderedNearby).toBe(true);
+    } finally {
+      if (size) {
+        await page.setViewportSize(size);
+      }
+    }
   });
 
   test('arrow keys move the focus between thumbnails', async ({ page, data, app }) => {

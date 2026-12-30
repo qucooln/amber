@@ -17,6 +17,7 @@ import path from 'node:path';
 import { PassThrough, Readable, Writable } from 'node:stream';
 import { createGunzip, createGzip } from 'node:zlib';
 import { CrawlOptionsDto, MatchOptionsDto, WalkOptionsDto } from 'src/dtos/library.dto.js';
+import { isInFootageRoot } from 'src/n5/footage-root.js';
 import { LoggingRepository } from 'src/repositories/logging.repository.js';
 import { mimeTypes } from 'src/utils/mime-types.js';
 
@@ -96,6 +97,10 @@ export class StorageRepository {
   }
 
   rename(source: string, target: string) {
+    // n5: footage originals are never moved by Immich
+    if (isInFootageRoot(source)) {
+      return Promise.reject(new Error(`Refusing to move footage original ${source}`));
+    }
     return fs.rename(source, target);
   }
 
@@ -168,6 +173,11 @@ export class StorageRepository {
   }
 
   async unlink(file: string) {
+    // n5: footage originals are never deleted
+    if (isInFootageRoot(file)) {
+      this.logger.error(`Refusing to delete footage original ${file}`);
+      return;
+    }
     try {
       await fs.unlink(file);
     } catch (error) {
@@ -180,10 +190,19 @@ export class StorageRepository {
   }
 
   async unlinkDir(folder: string, options: { recursive?: boolean; force?: boolean }) {
+    // n5: footage folders are never deleted
+    if (isInFootageRoot(folder)) {
+      this.logger.error(`Refusing to delete footage folder ${folder}`);
+      return;
+    }
     await fs.rm(folder, { ...options, maxRetries: 5, retryDelay: 100 });
   }
 
   async removeEmptyDirs(directory: string, self: boolean = false) {
+    // n5: empty footage folders are the user's, leave them alone
+    if (isInFootageRoot(directory)) {
+      return;
+    }
     // lstat does not follow symlinks (in contrast to stat)
     const stats = await fs.lstat(directory);
     if (!stats.isDirectory()) {

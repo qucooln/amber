@@ -178,10 +178,24 @@ export class TimelineDay {
     this.updateAssetBoundaries();
   }
 
-  updateAssetBoundaries() {
+  // n5: the month level places every photo itself (see layoutTimelineMonth)
+  layoutCells(
+    positions: { top: number; left: number; width: number; height: number }[],
+    width: number,
+    height: number,
+  ) {
+    this.width = width;
+    this.height = height;
+    for (let i = 0; i < this.viewerAssets.length; i++) {
+      this.viewerAssets[i].position = positions[i];
+    }
+    this.updateAssetBoundaries();
+  }
+
+  updateAssetBoundaries(expanding = false) {
     const manager = this.timelineMonth.timelineManager;
     const visibleWindow = manager.visibleWindow;
-    if (this.viewerAssets.length === 0 || !this.viewerAssets[0].position) {
+    if (manager.assetWindowFraction === 0 || this.viewerAssets.length === 0 || !this.viewerAssets[0].position) {
       this.activeViewerAssets = [];
       this.isInOrNearViewport = false;
       return;
@@ -189,13 +203,24 @@ export class TimelineDay {
 
     const dayOffset = this.absoluteTimelineDayTop;
     const headerHeight = manager.headerHeight;
-    const expandedTop = visibleWindow.top - headerHeight - INTERSECTION_EXPAND_TOP - dayOffset;
-    const expandedBottom = visibleWindow.bottom + headerHeight + INTERSECTION_EXPAND_BOTTOM - dayOffset;
+    let expandedTop = visibleWindow.top - headerHeight - INTERSECTION_EXPAND_TOP - dayOffset;
+    let expandedBottom = visibleWindow.bottom + headerHeight + INTERSECTION_EXPAND_BOTTOM - dayOffset;
+    if (manager.assetWindowFraction < 1) {
+      const inset = ((expandedBottom - expandedTop) * (1 - manager.assetWindowFraction)) / 2;
+      expandedTop += inset;
+      expandedBottom -= inset;
+    }
 
     const first = lowerBound(this.viewerAssets, expandedTop, (p) => p.top + p.height);
     const last = lowerBound(this.viewerAssets, expandedBottom, (p) => p.top) - 1;
 
     const hasActive = last >= first && first < this.viewerAssets.length;
+    if (
+      expanding &&
+      this.activeViewerAssets.length === (hasActive ? last - first + 1 : 0) &&
+      this.activeViewerAssets.every((asset, i) => asset === this.viewerAssets[first + i])
+    )
+      return;
     this.activeViewerAssets = hasActive ? this.viewerAssets.slice(first, last + 1) : [];
     this.isInOrNearViewport = hasActive;
   }

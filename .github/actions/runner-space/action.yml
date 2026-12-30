@@ -1,0 +1,21 @@
+name: Prepare runner disk space
+description: Reclaim unused SDKs on disposable GitHub-hosted Ubuntu runners
+inputs:
+  keep-android:
+    description: Retain the Android SDK for Flutter
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Free disk space
+      if: runner.environment == 'github-hosted' && runner.os == 'Linux'
+      shell: bash
+      env:
+        KEEP_ANDROID: ${{ inputs.keep-android }}
+      run: |
+        df -h /
+        sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+        if [[ "$KEEP_ANDROID" == false ]]; then
+          sudo rm -rf /usr/local/lib/android/sdk
+        fi
+        df -h /

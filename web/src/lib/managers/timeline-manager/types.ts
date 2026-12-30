@@ -9,6 +9,8 @@ export type TimelineManagerOptions = Omit<AssetApiGetTimeBucketsRequest, 'size'>
   timelineAlbumId?: string;
   deferInit?: boolean;
   assetFilter?: Set<string>;
+  // n5: a filtered or searched photos page: only its photos (lib/n5/library/library-set.svelte.ts)
+  n5Set?: string;
 };
 
 export type AssetDescriptor = { id: string };

@@ -4,12 +4,14 @@
   import Timeline from '#lib/components/timeline/Timeline.svelte';
   import DownloadAction from '#lib/components/timeline/actions/DownloadAction.svelte';
   import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
+  import PhotoAction from '#lib/n5/theme/PhotoAction.svelte';
   import { createPreloadedQuery } from '#lib/queries/client.ts';
   import { getUserQuery } from '#lib/queries/user.query.ts';
   import { Route } from '#lib/route.ts';
   import { getAssetBulkActions } from '#lib/services/asset.service.ts';
+  import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
   import { AssetVisibility } from '@immich/sdk';
-  import { ActionButton, CommandPaletteDefaultProvider } from '@immich/ui';
+  import { CommandPaletteDefaultProvider } from '@immich/ui';
   import { mdiArrowLeft } from '@mdi/js';
   import { t } from 'svelte-i18n';
   import { goto } from '$app/navigation';
@@ -28,7 +30,13 @@
 </script>
 
 <main class="relative h-dvh overflow-hidden px-2 pt-(--navbar-height) max-md:pt-(--navbar-height-md) md:px-6">
-  <Timeline enableRouting={true} {options} assetInteraction={assetMultiSelectManager} />
+  <Timeline
+    squares
+    scrubber={mediaQueryManager.maxMd}
+    enableRouting={true}
+    {options}
+    assetInteraction={assetMultiSelectManager}
+  />
 </main>
 
 {#if assetMultiSelectManager.selectionActive}
@@ -36,8 +44,8 @@
     {const Actions = $derived(getAssetBulkActions($t))}
     <CommandPaletteDefaultProvider name={$t('assets')} actions={Object.values(Actions)} />
 
-    <ActionButton action={Actions.CreateSharedLink} />
-    <ActionButton action={Actions.AddToAlbum} />
+    <PhotoAction action={Actions.CreateSharedLink} />
+    <PhotoAction action={Actions.AddToAlbum} />
     <DownloadAction />
   </AssetSelectControlBar>
 {:else}

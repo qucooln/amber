@@ -1,4 +1,15 @@
-# Contributing to Immich
+# Contributing to Amber
+
+Amber maintains its own release and upgrade path. Use the [Amber test installation](docker/amber/README.md) for a clean instance and the [development setup](docs/docs/developer/setup.md#server-and-web-apps) for local changes. Keep test data and credentials separate from real libraries. Never share private media, EXIF coordinates, authentication headers, personal paths or unsanitized logs in public discussions.
+
+Keep each change focused and include regression tests. For Amber web copy, update the English, Simplified Chinese and Traditional Chinese messages in `web/src/lib/n5/locales/` together. Preserve the placeholders in each language. Review the [repository instructions](AGENTS.md) and run the affected checks through mise. Never submit an LLM-generated pull request.
+
+The following guidance is retained for work contributed to the upstream Immich project. Contact the Amber maintainers about Amber-specific behavior.
+
+<details>
+<summary>Upstream contribution guidelines</summary>
+
+## Contributing to Immich
 
 We appreciate every contribution, and we're happy about every new contributor. So please feel invited to help make Immich a better product!
 
@@ -54,3 +65,5 @@ Help us improve our [Immich Datasets](https://datasets.immich.app) by submitting
 ### Community support
 
 If you like helping others, answering Q&A discussions here on GitHub and replying to people on our Discord is also always appreciated.
+
+</details>

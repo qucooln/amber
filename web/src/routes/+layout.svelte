@@ -4,6 +4,10 @@
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
   import { eventManager } from '#lib/managers/event-manager.svelte.ts';
   import ServerRestartingModal from '#lib/modals/ServerRestartingModal.svelte';
+  import { useAmberLogos } from '#lib/n5/brand/amber-logos.ts';
+  import { holdStatusBarTop, statusBarTop } from '#lib/n5/shell/status-bar-top.ts';
+  import { enablePressedStates } from '#lib/n5/theme/motion.ts';
+  import { prefetchOnPress } from '#lib/n5/viewer/viewer-motion.svelte.ts';
   import { queryClient } from '#lib/queries/client.ts';
   import { Route } from '#lib/route.ts';
   import { lang, locale } from '#lib/stores/preferences.store.ts';
@@ -40,11 +44,22 @@
   import ErrorLayout from './ErrorLayout.svelte';
   import NavigationLoadingBar from './NavigationLoadingBar.svelte';
   import UploadPanel from './UploadPanel.svelte';
-  import VersionAnnouncement from './VersionAnnouncement.svelte';
 
   interface Props {
     children?: Snippet;
   }
+
+  // n5: the Amber mark where @immich/ui shows the Immich logo (dialog headers…)
+  useAmberLogos();
+  // n5 (motion B): iOS shows :active (pressed) states only to pages that listen to touches
+  enablePressedStates();
+  // n5 (motion B): a finger on a thumbnail starts loading its photo's preview, so the photo opens sharp
+  onMount(() => prefetchOnPress());
+  // n5: a tap on the iPhone's status bar takes the page back to its top (status-bar-top.ts); a navigation's own
+  // scroll of the document is no tap
+  onMount(() => statusBarTop());
+  beforeNavigate(() => holdStatusBarTop(1500));
+  afterNavigate(() => holdStatusBarTop(600));
 
   const MediaChromeDefaultKeys = [
     'Start airplay',
@@ -209,10 +224,9 @@
 
 <OnEvents {onWebsocketConnect} />
 
-<VersionAnnouncement />
-
 <svelte:head>
-  <title>{page.data.meta?.title || 'Web'} - Immich</title>
+  <!-- n5: the app is called Amber (based on Immich, see the settings' about) -->
+  <title>{page.data.meta?.title || 'Web'} - Amber</title>
   <link rel="manifest" href="/manifest.json" crossorigin="use-credentials" />
   <meta name="theme-color" content="white" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="black" media="(prefers-color-scheme: dark)" />

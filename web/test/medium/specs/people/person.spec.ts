@@ -128,9 +128,12 @@ test('going back from an asset opened by url stays on the person', async ({ page
   await app.viewer.backButton.click();
   await expect(page).toHaveURL(`${Route.viewPerson(alice)}?at=${asset.id}`);
 
-  await app.person.backButton.click();
-
+  await app.person.editNameButton.focus();
+  await page.keyboard.press('Escape');
   await expect(page).toHaveURL(Route.viewPerson(alice));
+
+  await app.person.backButton.click();
+  await expect(page).toHaveURL(Route.people());
 });
 
 test('selects a featured photo from the timeline', async ({ page, data, api, app }) => {
@@ -205,6 +208,7 @@ test('switching person from the viewer keeps loading the new timeline', async ({
 
   await expect(page).toHaveURL(new RegExp(`/people/${bob.id}`));
   const oldestMonth = yearMonthOf(bobAssets.at(-1)!);
-  await app.timeline.scrubber(oldestMonth).click({ force: true });
+  await expect(app.timeline.thumbnail(bobAssets[0])).toBeVisible();
+  await page.locator('#asset-grid').press('End');
   await expect.poll(() => app.timeline.renderedMonths()).toContain(oldestMonth);
 });

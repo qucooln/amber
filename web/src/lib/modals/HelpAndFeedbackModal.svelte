@@ -1,10 +1,10 @@
 <script lang="ts">
-  import FormatMessage from '#lib/elements/FormatMessage.svelte';
-  import { ExternalRoute } from '#lib/route.ts';
+  import { AMBER_RELEASES_URL, AMBER_REPOSITORY_URL } from '#lib/n5/brand/amber.ts';
+  import { n5t } from '#lib/n5/i18n.ts';
   import { type ServerAboutResponseDto } from '@immich/sdk';
   import { Heading, Icon, Link, Modal, ModalBody, Stack, Text } from '@immich/ui';
   import { mdiBugOutline, mdiFaceAgent, mdiGit, mdiGithub, mdiInformationOutline } from '@mdi/js';
-  import { siDiscord, type SimpleIcon } from 'simple-icons';
+  import { type SimpleIcon } from 'simple-icons';
   import { t } from 'svelte-i18n';
 
   type Props = {
@@ -43,24 +43,12 @@
       </Stack>
     {/if}
 
-    <Heading size="tiny">{$t('official_immich_resources')}</Heading>
-    <Text>
-      <FormatMessage key="support_ensure_latest">
-        {#snippet children({ message })}
-          <Link href="https://github.com/immich-app/immich/releases">{message}</Link>
-        {/snippet}
-      </FormatMessage>
-    </Text>
-
+    <Heading size="tiny">Amber</Heading>
+    <Text>{$n5t('amberUpdatePolicy')}</Text>
     <Stack class="mt-5">
-      {@render link(ExternalRoute.docs(), mdiInformationOutline, $t('documentation'))}
-      {@render link('https://github.com/immich-app/immich/', mdiGithub, $t('source'))}
-      {@render link('https://discord.immich.app', siDiscord, $t('discord'))}
-      {@render link(
-        'https://github.com/immich-app/immich/issues/new/choose',
-        mdiBugOutline,
-        $t('bugs_and_feature_requests'),
-      )}
+      {@render link(AMBER_RELEASES_URL, mdiInformationOutline, $n5t('amberReleases'))}
+      {@render link(AMBER_REPOSITORY_URL, mdiGithub, $t('source'))}
+      {@render link(`${AMBER_REPOSITORY_URL}/issues`, mdiBugOutline, $t('bugs_and_feature_requests'))}
     </Stack>
   </ModalBody>
 </Modal>

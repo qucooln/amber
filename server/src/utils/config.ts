@@ -54,6 +54,8 @@ export const getResolvedConfig = async (
   return resolved!;
 };
 
+export const isUpstreamVersionField = (key: string) => key.startsWith('newVersionCheck.');
+
 export const getConfigEnvName = (key: string) => `${CONFIG_ENV_PREFIX}${snakeCase(key).toUpperCase()}`;
 
 export const isLocked = ({ sources }: ConfigField) =>
@@ -65,6 +67,10 @@ export const updateConfig = async (repos: RepoDeps, newConfig: SystemConfig): Pr
   // get the difference between the new config and the default config
   const partialConfig: DeepPartial<SystemConfig> = {};
   for (const { key: property } of configFields) {
+    if (isUpstreamVersionField(property)) {
+      continue;
+    }
+
     if (isLocked(fields[property])) {
       const database = fields[property].sources.find(({ source }) => source === ConfigSource.Database);
       if (database) {
@@ -188,7 +194,7 @@ const mergeLayer = (
   const errors: string[] = [];
   for (const { key, schema } of configFields) {
     const value = get(partial, key);
-    if (value === undefined) {
+    if (isUpstreamVersionField(key) || value === undefined) {
       continue;
     }
 

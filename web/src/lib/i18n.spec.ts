@@ -1,6 +1,17 @@
-import { getClosestAvailableLocale, langs } from '#lib/utils/i18n.ts';
+import { getClosestAvailableLocale, langs, normalizeLanguage } from '#lib/utils/i18n.ts';
 
 describe('i18n', () => {
+  it.each([
+    ['zh_CN', 'zh-Hans'],
+    ['zh-CN', 'zh-Hans'],
+    ['zh-TW', 'zh-Hant'],
+    ['zh_Hant', 'zh-Hant'],
+    ['en-GB', 'en-GB'],
+    ['dev', 'dev'],
+  ])('loads the translation for saved language %s', (saved, expected) => {
+    expect(normalizeLanguage(saved)).toBe(expected);
+  });
+
   describe('loaders', () => {
     const languageFiles = import.meta.glob<{ default: unknown }>('#i18n/*.json');
     for (const [path, load] of Object.entries(languageFiles).sort(([a], [b]) => a.localeCompare(b))) {
@@ -59,6 +70,7 @@ describe('i18n', () => {
 
     it('should handle language aliases', () => {
       const allLocales = ['zh-Hans', 'zh-Hant'];
+      expect(getClosestAvailableLocale(['zh_CN'], allLocales)).toBe('zh-Hans');
       expect(getClosestAvailableLocale(['zh-CN'], allLocales)).toBe('zh-Hans');
       expect(getClosestAvailableLocale(['zh-HK'], allLocales)).toBe('zh-Hant');
       expect(getClosestAvailableLocale(['zh-MO'], allLocales)).toBe('zh-Hant');

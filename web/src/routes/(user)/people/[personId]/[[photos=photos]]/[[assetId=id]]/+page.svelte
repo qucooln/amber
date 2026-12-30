@@ -23,12 +23,17 @@
   import type { TimelineAsset } from '#lib/managers/timeline-manager/types.ts';
   import PersonEditModal from '#lib/modals/PersonEditModal.svelte';
   import PersonMergeSuggestionModal from '#lib/modals/PersonMergeSuggestionModal.svelte';
+  import { n5t } from '#lib/n5/i18n.ts';
+  import BackLinks from '#lib/n5/shell/BackLinks.svelte';
+  import ShellFrame from '#lib/n5/shell/ShellFrame.svelte';
+  import PhotoAction from '#lib/n5/theme/PhotoAction.svelte';
   import { createPreloadedQuery, executeMutation, queryClient } from '#lib/queries/client.ts';
   import { getPersonQuery, getPersonStatisticsQuery, updatePersonMutation } from '#lib/queries/person.query.ts';
   import { searchPersonQuery } from '#lib/queries/search.query.ts';
   import { Route } from '#lib/route.ts';
   import { getAssetBulkActions } from '#lib/services/asset.service.ts';
   import { getPersonActions } from '#lib/services/person.service.ts';
+  import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
   import { locale } from '#lib/stores/preferences.store.ts';
   import { getPeopleThumbnailUrl } from '#lib/utils.ts';
   import { withUpdateStrategy } from '#lib/utils/person.ts';
@@ -43,13 +48,7 @@
     modalManager,
     type ActionItem,
   } from '@immich/ui';
-  import {
-    mdiAccountBoxOutline,
-    mdiAccountMultipleCheckOutline,
-    mdiArrowLeft,
-    mdiDotsVertical,
-    mdiPencilOutline,
-  } from '@mdi/js';
+  import { mdiAccountBoxOutline, mdiAccountMultipleCheckOutline, mdiDotsVertical, mdiPencilOutline } from '@mdi/js';
   import { DateTime } from 'luxon';
   import { onMount } from 'svelte';
   import { t } from 'svelte-i18n';
@@ -83,6 +82,10 @@
   let viewMode: PersonPageViewMode = $state(PersonPageViewMode.VIEW_ASSETS);
   let isEditingName = $state(false);
   let previousRoute = $state<string>(Route.explore());
+  const personCrumbs = $derived([
+    { href: Route.explore(), label: $n5t('n5_nav_explore') },
+    { href: Route.people(), label: $n5t('n5_nav_people') },
+  ]);
   let personMerge1: PersonResponseDto | undefined = $state();
   let personMerge2: PersonResponseDto | undefined = $state();
   let potentialMergePeople: PersonResponseDto[] = $state([]);
@@ -331,202 +334,211 @@
   actions={personActionsEnabled ? [SelectFeaturePhoto, Edit, HidePerson, ShowPerson, Merge, Favorite, Unfavorite] : []}
 />
 
-<main
-  class="relative z-0 h-dvh overflow-hidden px-2 pt-(--navbar-height) md:px-6 md:pt-(--navbar-height-md)"
-  {@attach scrollMemoryClearer({
-    routeStartsWith: Route.people(),
-    beforeClear: () => {
-      sessionStorage.removeItem(SessionStorageKey.INFINITE_SCROLL_PAGE);
-    },
-  })}
->
-  {#key person.id}
-    <Timeline
-      enableRouting={true}
-      {person}
-      bind:timelineManager
-      {options}
-      assetInteraction={assetMultiSelectManager}
-      isSelectionMode={viewMode === PersonPageViewMode.SELECT_PERSON}
-      singleSelect={viewMode === PersonPageViewMode.SELECT_PERSON}
-      onSelect={handleSelectFeaturePhoto}
-      onEscape={handleEscape}
+<!-- n5 (Amber): inside the shell; the way back (探索 › 人物) and the actions are part of the page (upstream: a bar on top) -->
+<ShellFrame>
+  <div class="relative flex min-w-0 flex-1 flex-col">
+    <main
+      class={[
+        'relative z-0 h-full overflow-hidden px-2 md:px-6',
+        viewMode !== PersonPageViewMode.VIEW_ASSETS && 'pt-(--navbar-height) md:pt-(--navbar-height-md)',
+      ]}
+      {@attach scrollMemoryClearer({
+        routeStartsWith: Route.people(),
+        beforeClear: () => {
+          sessionStorage.removeItem(SessionStorageKey.INFINITE_SCROLL_PAGE);
+        },
+      })}
     >
-      {#if viewMode === PersonPageViewMode.VIEW_ASSETS}
-        <!-- Person information block -->
-        <div
-          class="relative w-fit p-4 pt-12 sm:px-6"
-          {@attach clickOutside({
-            onOutclick: handleCancelEditName,
-            onEscape: isEditingName ? handleCancelEditName : undefined,
-          })}
-          {@attach listNavigation(suggestionContainer)}
+      {#key person.id}
+        <Timeline
+          enableRouting={true}
+          {person}
+          bind:timelineManager
+          {options}
+          assetInteraction={assetMultiSelectManager}
+          isSelectionMode={viewMode === PersonPageViewMode.SELECT_PERSON}
+          singleSelect={viewMode === PersonPageViewMode.SELECT_PERSON}
+          onSelect={handleSelectFeaturePhoto}
+          onEscape={handleEscape}
+          squares
+          scrubber={mediaQueryManager.maxMd}
         >
-          <section class="flex w-64 place-items-center border-black sm:w-96">
-            {#if isEditingName}
-              <EditNameInput
-                {person}
-                bind:suggestedPeople
-                name={person.name ?? ''}
-                bind:isSearchingPeople
-                onChange={handleNameChange}
-                {thumbnailData}
-              />
-            {:else}
-              <div class="relative flex gap-4">
-                <div class="@container relative size-13.5">
-                  <ImageThumbnail
-                    circle
-                    shadow
-                    url={thumbnailData}
-                    altText={person.name}
-                    widthStyle="100%"
-                    hidden={person.isHidden}
-                  />
-                  <PersonIndicator {person} />
-                </div>
-                <div class="flex flex-col text-start text-primary">
-                  <div class="flex gap-2">
-                    <button type="button" title={$t('edit_name')} onclick={() => (isEditingName = true)}>
-                      <p class="w-max-40 sm:w-max-72 truncate text-start font-medium">
-                        {person.name || $t('add_a_name')}
-                      </p>
-                    </button>
-                    <IconButton
-                      icon={mdiPencilOutline}
-                      shape="round"
-                      size="small"
-                      variant="ghost"
-                      onclick={() => modalManager.show(PersonEditModal, { person })}
-                      aria-label={$t('edit')}
-                    />
-                  </div>
-                  {#if altNames.length > 0}
-                    <p class="text-sm text-gray-500 dark:text-gray-400">
-                      {$t('also_known_as')}
-                      {new Intl.ListFormat($locale).format(altNames)}
-                    </p>
-                  {/if}
-                  <p class="text-sm text-gray-500 dark:text-gray-400">
-                    {$t('assets_count', { values: { count: numberOfAssets } })}
-                  </p>
-                  {#if person.birthDate}
-                    <p class="text-sm text-gray-500 dark:text-gray-400">
-                      {$t('person_birthdate', {
-                        values: {
-                          date: DateTime.fromISO(person.birthDate).toLocaleString(
-                            {
-                              month: 'numeric',
-                              day: 'numeric',
-                              year: 'numeric',
-                            },
-                            { locale: $locale },
-                          ),
-                        },
-                      })}
-                    </p>
-                  {/if}
-                </div>
+          {#if viewMode === PersonPageViewMode.VIEW_ASSETS}
+            <!-- Person information block -->
+            <div class="flex items-start justify-between gap-2 px-2 pt-1 md:px-0 md:pt-5" data-n5-person-header>
+              <div><BackLinks crumbs={personCrumbs} current={person.name || undefined} /></div>
+              <div class="flex items-center">
+                <ActionButton action={Access} />
+                <ContextMenuButton
+                  items={[SelectFeaturePhoto, Edit, HidePerson, ShowPerson, Merge, Favorite, Unfavorite]}
+                  aria-label={$t('open')}
+                />
               </div>
-            {/if}
-          </section>
-          {#if isEditingName}
-            <div class="absolute z-1 w-64 sm:w-96">
-              {#if isSearchingPeople}
-                <div
-                  class="flex h-14 place-items-center rounded-b-lg border border-gray-400 bg-gray-200 p-2 dark:border-immich-dark-gray dark:bg-gray-700"
-                >
-                  <div class="flex w-full place-items-center">
-                    <LoadingSpinner />
-                  </div>
-                </div>
-              {:else}
-                <div bind:this={suggestionContainer}>
-                  {#each suggestedPeople as person, index (person.id)}
-                    <button
-                      type="button"
-                      class="flex h-14 w-full place-items-center border border-gray-200 bg-gray-100 p-2 hover:bg-gray-300 focus:bg-gray-300 dark:border-immich-dark-gray dark:bg-gray-700 hover:dark:bg-[#232932] focus:dark:bg-[#232932] {index ===
-                      suggestedPeople.length - 1
-                        ? 'rounded-b-lg border-b'
-                        : ''}"
-                      onclick={() => handleSuggestPeople(person)}
-                    >
+            </div>
+            <div
+              class="relative w-fit p-2 pt-1 md:px-0"
+              {@attach clickOutside({
+                onOutclick: handleCancelEditName,
+                onEscape: isEditingName ? handleCancelEditName : undefined,
+              })}
+              {@attach listNavigation(suggestionContainer)}
+            >
+              <section class="flex w-64 place-items-center border-black sm:w-96">
+                {#if isEditingName}
+                  <EditNameInput
+                    {person}
+                    bind:suggestedPeople
+                    name={person.name ?? ''}
+                    bind:isSearchingPeople
+                    onChange={handleNameChange}
+                    {thumbnailData}
+                  />
+                {:else}
+                  <div class="relative flex gap-4">
+                    <div class="@container relative size-13.5">
                       <ImageThumbnail
                         circle
                         shadow
-                        url={getPeopleThumbnailUrl(person)}
+                        url={thumbnailData}
                         altText={person.name}
-                        widthStyle="2rem"
-                        heightStyle="2rem"
+                        widthStyle="100%"
+                        hidden={person.isHidden}
                       />
-                      <p class="ms-4 text-gray-700 dark:text-gray-100">{person.name}</p>
-                    </button>
-                  {/each}
+                      <PersonIndicator {person} />
+                    </div>
+                    <div class="flex flex-col text-start text-n5-fg">
+                      <div class="flex gap-2">
+                        <button type="button" title={$t('edit_name')} onclick={() => (isEditingName = true)}>
+                          <p class="w-max-40 sm:w-max-72 truncate text-start text-2xl font-semibold tracking-tight">
+                            {person.name || $t('add_a_name')}
+                          </p>
+                        </button>
+                        <IconButton
+                          icon={mdiPencilOutline}
+                          shape="round"
+                          size="small"
+                          color="secondary"
+                          variant="ghost"
+                          onclick={() => modalManager.show(PersonEditModal, { person })}
+                          aria-label={$t('edit')}
+                        />
+                      </div>
+                      {#if altNames.length > 0}
+                        <p class="text-sm text-gray-500 dark:text-gray-400">
+                          {$t('also_known_as')}
+                          {new Intl.ListFormat($locale).format(altNames)}
+                        </p>
+                      {/if}
+                      <p class="text-sm text-gray-500 dark:text-gray-400">
+                        {$t('assets_count', { values: { count: numberOfAssets } })}
+                      </p>
+                      {#if person.birthDate}
+                        <p class="text-sm text-gray-500 dark:text-gray-400">
+                          {$t('person_birthdate', {
+                            values: {
+                              date: DateTime.fromISO(person.birthDate).toLocaleString(
+                                {
+                                  month: 'numeric',
+                                  day: 'numeric',
+                                  year: 'numeric',
+                                },
+                                { locale: $locale },
+                              ),
+                            },
+                          })}
+                        </p>
+                      {/if}
+                    </div>
+                  </div>
+                {/if}
+              </section>
+              {#if isEditingName}
+                <div class="absolute z-1 w-64 sm:w-96">
+                  {#if isSearchingPeople}
+                    <div
+                      class="flex h-14 place-items-center rounded-b-lg border border-gray-400 bg-gray-200 p-2 dark:border-immich-dark-gray dark:bg-gray-700"
+                    >
+                      <div class="flex w-full place-items-center">
+                        <LoadingSpinner />
+                      </div>
+                    </div>
+                  {:else}
+                    <div bind:this={suggestionContainer}>
+                      {#each suggestedPeople as person, index (person.id)}
+                        <button
+                          type="button"
+                          class="flex h-14 w-full place-items-center border border-gray-200 bg-gray-100 p-2 hover:bg-gray-300 focus:bg-gray-300 dark:border-immich-dark-gray dark:bg-gray-700 hover:dark:bg-[#232932] focus:dark:bg-[#232932] {index ===
+                          suggestedPeople.length - 1
+                            ? 'rounded-b-lg border-b'
+                            : ''}"
+                          onclick={() => handleSuggestPeople(person)}
+                        >
+                          <ImageThumbnail
+                            circle
+                            shadow
+                            url={getPeopleThumbnailUrl(person)}
+                            altText={person.name}
+                            widthStyle="2rem"
+                            heightStyle="2rem"
+                          />
+                          <p class="ms-4 text-gray-700 dark:text-gray-100">{person.name}</p>
+                        </button>
+                      {/each}
+                    </div>
+                  {/if}
                 </div>
               {/if}
             </div>
           {/if}
-        </div>
+        </Timeline>
+      {/key}
+    </main>
+
+    <header>
+      {#if assetMultiSelectManager.selectionActive}
+        <AssetSelectControlBar>
+          {const Actions = $derived(getAssetBulkActions($t))}
+          <CommandPaletteDefaultProvider name={$t('assets')} actions={Object.values(Actions)} />
+          <PhotoAction action={Actions.CreateSharedLink} />
+
+          <SelectAllAction {timelineManager} assetInteraction={assetMultiSelectManager} />
+
+          <PhotoAction action={Actions.AddToAlbum} />
+          <PhotoAction action={Actions.Favorite} />
+          <PhotoAction action={Actions.Unfavorite} />
+          <ButtonContextMenu icon={mdiDotsVertical} title={$t('menu')}>
+            <DownloadAction menuItem filename={person.name || 'immich'} />
+            <MenuOption
+              icon={mdiAccountMultipleCheckOutline}
+              text={$t('fix_incorrect_match')}
+              onClick={handleReassignAssets}
+            />
+            <ActionMenuItem action={Actions.ChangeDate} />
+            <ActionMenuItem action={Actions.ChangeDescription} />
+            <ActionMenuItem action={Actions.ChangeLocation} />
+            <ActionMenuItem action={Actions.Archive} />
+            <ActionMenuItem action={Actions.Unarchive} />
+            <ActionMenuItem action={Actions.Tag} />
+            <SetVisibilityAction menuItem onVisibilitySet={handleSetVisibility} />
+            <DeleteAssetsAction
+              menuItem
+              onAssetDelete={(assetIds) => handleDeleteAssets(assetIds)}
+              onUndoDelete={(assets) => handleUndoDeleteAssets(assets)}
+            />
+          </ButtonContextMenu>
+        </AssetSelectControlBar>
+      {:else}
+        {#if viewMode === PersonPageViewMode.SELECT_PERSON}
+          <ControlAppBar onClose={() => (viewMode = PersonPageViewMode.VIEW_ASSETS)}>
+            {#snippet leading()}
+              {$t('select_featured_photo')}
+            {/snippet}
+          </ControlAppBar>
+        {/if}
       {/if}
-    </Timeline>
-  {/key}
-</main>
-
-<header>
-  {#if assetMultiSelectManager.selectionActive}
-    <AssetSelectControlBar>
-      {const Actions = $derived(getAssetBulkActions($t))}
-      <CommandPaletteDefaultProvider name={$t('assets')} actions={Object.values(Actions)} />
-      <ActionButton action={Actions.CreateSharedLink} />
-
-      <SelectAllAction {timelineManager} assetInteraction={assetMultiSelectManager} />
-
-      <ActionButton action={Actions.AddToAlbum} />
-      <ActionButton action={Actions.Favorite} />
-      <ActionButton action={Actions.Unfavorite} />
-      <ButtonContextMenu icon={mdiDotsVertical} title={$t('menu')}>
-        <DownloadAction menuItem filename={person.name || 'immich'} />
-        <MenuOption
-          icon={mdiAccountMultipleCheckOutline}
-          text={$t('fix_incorrect_match')}
-          onClick={handleReassignAssets}
-        />
-        <ActionMenuItem action={Actions.ChangeDate} />
-        <ActionMenuItem action={Actions.ChangeDescription} />
-        <ActionMenuItem action={Actions.ChangeLocation} />
-        <ActionMenuItem action={Actions.Archive} />
-        <ActionMenuItem action={Actions.Unarchive} />
-        <ActionMenuItem action={Actions.Tag} />
-        <SetVisibilityAction menuItem onVisibilitySet={handleSetVisibility} />
-        <DeleteAssetsAction
-          menuItem
-          onAssetDelete={(assetIds) => handleDeleteAssets(assetIds)}
-          onUndoDelete={(assets) => handleUndoDeleteAssets(assets)}
-        />
-      </ButtonContextMenu>
-    </AssetSelectControlBar>
-  {:else}
-    {#if viewMode === PersonPageViewMode.VIEW_ASSETS}
-      <ControlAppBar backIcon={mdiArrowLeft} onClose={() => goto(previousRoute)}>
-        {#snippet trailing()}
-          <ActionButton action={Access} />
-          <ContextMenuButton
-            items={[SelectFeaturePhoto, Edit, HidePerson, ShowPerson, Merge, Favorite, Unfavorite]}
-            aria-label={$t('open')}
-          />
-        {/snippet}
-      </ControlAppBar>
-    {/if}
-
-    {#if viewMode === PersonPageViewMode.SELECT_PERSON}
-      <ControlAppBar onClose={() => (viewMode = PersonPageViewMode.VIEW_ASSETS)}>
-        {#snippet leading()}
-          {$t('select_featured_photo')}
-        {/snippet}
-      </ControlAppBar>
-    {/if}
-  {/if}
-</header>
+    </header>
+  </div>
+</ShellFrame>
 
 {#if viewMode === PersonPageViewMode.UNASSIGN_ASSETS}
   <UnmergeFaceSelector

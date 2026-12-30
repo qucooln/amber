@@ -2,9 +2,11 @@
   import UserPageLayout from '#lib/components/layouts/UserPageLayout.svelte';
   import { type SharedLinkTab } from '#lib/constants.ts';
   import GroupTab from '#lib/elements/GroupTab.svelte';
+  import { n5t } from '#lib/n5/i18n.ts';
   import { createPreloadedQuery } from '#lib/queries/client.ts';
   import { getAllSharedLinksQuery } from '#lib/queries/shared-link.query.ts';
   import { Route } from '#lib/route.ts';
+  import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
   import { SharedLinkType } from '@immich/sdk';
   import { Container } from '@immich/ui';
   import { type Snippet } from 'svelte';
@@ -63,21 +65,37 @@
     </div>
   {/snippet}
 
-  <Container center size="medium">
-    {#if sharedLinks.length === 0}
-      <div
-        class="flex place-content-center place-items-center rounded-lg bg-gray-100 p-12 dark:bg-immich-dark-gray dark:text-immich-gray"
-      >
-        <p>{$t('you_dont_have_any_shared_links')}</p>
-      </div>
-    {:else}
-      <div class="flex flex-col gap-2">
-        {#each filteredSharedLinks as sharedLink (sharedLink.id)}
-          <SharedLinkCard {sharedLink} />
-        {/each}
-      </div>
-    {/if}
+  <!-- n5: a computer lists them across the page (the design's links table is as wide), none is said quietly -->
+  {#if !mediaQueryManager.maxMd}
+    <div class="px-5 pb-6" data-n5-desk-links>
+      {#if sharedLinks.length === 0}
+        <p class="py-24 text-center text-sm text-n5-muted">{$n5t('n5_links_none')}</p>
+      {:else}
+        <div class="flex flex-col gap-2">
+          {#each filteredSharedLinks as sharedLink (sharedLink.id)}
+            <SharedLinkCard {sharedLink} />
+          {/each}
+        </div>
+      {/if}
+      {@render children?.()}
+    </div>
+  {:else}
+    <Container center size="medium">
+      {#if sharedLinks.length === 0}
+        <div
+          class="flex place-content-center place-items-center rounded-lg bg-gray-100 p-12 dark:bg-immich-dark-gray dark:text-immich-gray"
+        >
+          <p>{$t('you_dont_have_any_shared_links')}</p>
+        </div>
+      {:else}
+        <div class="flex flex-col gap-2">
+          {#each filteredSharedLinks as sharedLink (sharedLink.id)}
+            <SharedLinkCard {sharedLink} />
+          {/each}
+        </div>
+      {/if}
 
-    {@render children?.()}
-  </Container>
+      {@render children?.()}
+    </Container>
+  {/if}
 </UserPageLayout>

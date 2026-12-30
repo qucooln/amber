@@ -7,6 +7,7 @@
   import FormatMessage from '#lib/elements/FormatMessage.svelte';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
   import StorageTemplateVariablesModal from '#lib/modals/StorageTemplateVariablesModal.svelte';
+  import { AMBER_INSTALL_URL } from '#lib/n5/brand/amber.ts';
   import { createPreloadedQuery, createQuery, executeMutation } from '#lib/queries/client.ts';
   import {
     createAdminConfigField,
@@ -244,7 +245,7 @@
             {#if tag === 'template-link'}
               <Link href="https://docs.immich.app/administration/storage-template">{message}</Link>
             {:else if tag === 'implications-link'}
-              <Link href="https://docs.immich.app/administration/backup-and-restore#asset-types-and-storage-locations">
+              <Link href={AMBER_INSTALL_URL}>
                 {message}
               </Link>
             {/if}

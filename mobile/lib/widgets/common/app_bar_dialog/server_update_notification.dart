@@ -24,7 +24,7 @@ class ServerUpdateNotification extends HookConsumerWidget {
     Future<void> openUpdateLink() {
       String url;
       if (serverInfoState.versionStatus == VersionStatus.serverOutOfDate) {
-        url = kImmichLatestRelease;
+        url = kAmberReleases;
       } else {
         if (Platform.isIOS) {
           url = kImmichAppStoreLink;

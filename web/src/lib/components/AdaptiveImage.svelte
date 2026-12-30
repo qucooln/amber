@@ -5,8 +5,12 @@
   import Thumbhash from '#lib/components/Thumbhash.svelte';
   import BrokenAsset from '#lib/components/assets/BrokenAsset.svelte';
   import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
+  import { originals } from '#lib/n5/original/at-home.svelte.ts';
+  import { atHomeOriginal, parseLocalOriginalUrl } from '#lib/n5/original/urls.ts';
+  import { viewerMotion } from '#lib/n5/viewer/viewer-motion.svelte.ts';
   import { getAssetUrls } from '#lib/utils.ts';
   import { AdaptiveImageLoader, type QualityList } from '#lib/utils/adaptive-image-loader.svelte.ts';
+  import { isWebCompatibleImage } from '#lib/utils/asset-utils.ts';
   import { scaleToCover, scaleToFit, type Size } from '#lib/utils/container-utils.ts';
   import { getAltText } from '#lib/utils/thumbnail-util.ts';
   import { toTimelineAsset } from '#lib/utils/timeline-util.ts';
@@ -52,6 +56,8 @@
 
   const buildQualityList = () => {
     const assetUrls = getAssetUrls(asset, sharedLink);
+    // n5: on a computer at home, the original follows the preview by itself (lib/n5/original)
+    const atHome = atHomeOriginal(asset, sharedLink, assetUrls.original, isWebCompatibleImage(asset));
     const qualityList: QualityList = [
       {
         quality: 'thumbnail',
@@ -62,14 +68,16 @@
       {
         quality: 'preview',
         url: assetUrls.preview,
+        onAfterLoad: atHome ? (loader) => loader.trigger('original') : undefined,
         onAfterError: (loader) => loader.trigger('original'),
       },
-      { quality: 'original', url: assetUrls.original },
+      { quality: 'original', url: atHome ?? assetUrls.original },
     ];
     return qualityList;
   };
 
-  const loaderKey = $derived(`${asset.id}:${asset.thumbhash}:${sharedLink?.id}`);
+  // n5: and whether at home (known a moment after the app starts, which a photo opened by its link may beat)
+  const loaderKey = $derived(`${asset.id}:${asset.thumbhash}:${sharedLink?.id}:${originals.on}`);
 
   const adaptiveImageLoader = $derived.by(() => {
     void loaderKey;
@@ -114,14 +122,21 @@
 
   const show = $derived.by(() => {
     const { quality, started, hasError, urls } = status;
+    // n5: a HEIC's original is a canvas: the preview stays under it, the <img> the viewer measures and moves
+    const keepPreview = parseLocalOriginalUrl(urls.original)?.kind === 'heic';
     return {
       alphaBackground: !hasError && started,
       spinner: !asset.thumbhash && !started,
       brokenAsset: hasError,
       thumbhash: quality.thumbnail !== 'success' && quality.preview !== 'success' && quality.original !== 'success',
       thumbnail: quality.thumbnail !== 'error' && quality.preview !== 'success' && quality.original !== 'success',
-      preview: quality.preview !== 'error' && quality.original !== 'success',
-      original: quality.original !== 'error' && urls.original !== undefined,
+      preview: quality.preview !== 'error' && (quality.original !== 'success' || keepPreview),
+      // Keep HEIC decoding and original-sized textures out of the desktop
+      // opening. An explicit zoom or a failed preview still gets the original.
+      original:
+        quality.original !== 'error' &&
+        urls.original !== undefined &&
+        (!viewerMotion.desktopOpening || quality.preview === 'error' || assetViewerManager.zoom > 1),
     };
   });
 
@@ -151,7 +166,9 @@
 <div class="relative size-full overflow-hidden" bind:this={ref}>
   {@render backdrop?.()}
 
+  <!-- n5: data-n5-photo-box, what the viewer's open / close / drag motions move (lib/n5/viewer/viewer-motion.svelte.ts) -->
   <div
+    data-n5-photo-box
     class="pointer-events-none absolute overflow-hidden"
     style:inset-inline-start={insetInlineStart}
     style:top

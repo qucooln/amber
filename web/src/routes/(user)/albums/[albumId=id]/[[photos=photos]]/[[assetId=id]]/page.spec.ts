@@ -1,11 +1,13 @@
+import { isPinned, resetUserSettings } from '#lib/n5/settings/user-settings.svelte.ts';
 import { getAlbumInfoQuery } from '#lib/queries/album.query.ts';
 import { queryClient } from '#lib/queries/client.ts';
 import { Route } from '#lib/route.ts';
 import { factory } from '#test/unit/factories.ts';
 import { test } from '#test/unit/fixtures.ts';
-import { ReactionType } from '@immich/sdk';
+import { AlbumUserRole, ReactionType } from '@immich/sdk';
 import { expect } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
+import '../../../../../../app.css';
 import Page from './+page.svelte';
 import { load } from './+page.ts';
 
@@ -258,4 +260,28 @@ test('leaves an album', async ({ data, router, render, settle, api, app }) => {
   await settle();
 
   expect(api.removeUserFromAlbum).toHaveBeenCalledWith({ params: { id: album.id, userId: data.user.id } });
+});
+
+// n5 (Amber): the album's header goes back to its folder, and the album can be pinned to the albums tab
+test('goes back to the album folder and pins the album', async ({ data, router, render, settle }) => {
+  const album = factory.album({
+    albumName: 'Traveling / Italy',
+    albumUsers: [{ role: AlbumUserRole.Owner, user: data.user }],
+  });
+  data.addAlbums(album);
+  await router.goto(Route.viewAlbum(album), { albumId: album.id });
+  await render(Page, load);
+
+  expect(document.querySelector('[data-n5-back]')!.getAttribute('href')).toBe('/albums/folder?path=Traveling');
+  expect([...document.querySelectorAll('[data-n5-breadcrumb] a')].map((link) => link.getAttribute('href'))).toEqual([
+    '/albums',
+    '/albums/folder?path=Traveling',
+  ]);
+
+  (page.getByRole('button', { name: 'album_options' }).element() as HTMLElement).click();
+  await expect.element(page.getByText('Pin to Albums')).toBeInTheDocument();
+  (page.getByText('Pin to Albums').element() as HTMLElement).click();
+  await settle();
+  expect(isPinned({ type: 'album', id: album.id })).toBe(true);
+  resetUserSettings();
 });

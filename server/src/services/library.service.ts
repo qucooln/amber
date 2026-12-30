@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { Insertable } from 'kysely';
 import { R_OK } from 'node:constants';
 import path, { isAbsolute, parse } from 'node:path';
@@ -27,6 +27,8 @@ import {
   LibraryChange,
   QueueName,
 } from 'src/enum.js';
+import { isInFootageRoot } from 'src/n5/footage-root.js';
+import { N5OrganizeService } from 'src/n5/organize/organize.service.js';
 import type { LibraryScanAsset } from 'src/repositories/asset.repository.js';
 import type { ArgOf } from 'src/repositories/event.repository.js';
 import type { WalkedFiles } from 'src/repositories/storage.repository.js';
@@ -134,6 +136,9 @@ export async function* diffLibrary(
 
 @Injectable()
 export class LibraryService extends BaseService {
+  // n5: injected by property so BaseService and upstream's tests stay unchanged (absent there = upstream behaviour)
+  @Inject(N5OrganizeService) private n5Organize?: N5OrganizeService;
+
   private watchLibraries = false;
   private lock = false;
   private watchers: Record<string, () => Promise<void>> = {};
@@ -355,6 +360,13 @@ export class LibraryService extends BaseService {
 
   @OnJob({ name: JobName.LibrarySyncFiles, queue: QueueName.Library })
   async handleSyncFiles(job: JobOf<JobName.LibrarySyncFiles>): Promise<JobStatus> {
+    // n5: scans of a footage library wait while footage is being organized (and the other way round)
+    return this.n5Organize
+      ? this.n5Organize.whileScanning(job.libraryId, () => this.syncFiles(job))
+      : this.syncFiles(job);
+  }
+
+  private async syncFiles(job: JobOf<JobName.LibrarySyncFiles>): Promise<JobStatus> {
     const library = await this.libraryRepository.get(job.libraryId);
     // We need to check if the library still exists as it could have been deleted after the scan was queued
     if (!library) {
@@ -366,16 +378,21 @@ export class LibraryService extends BaseService {
       return JobStatus.Failed;
     }
 
+    // n5: footage moved in the file explorer comes back as the same asset (by fingerprint) instead of a new one
+    const moved = (await this.n5Organize?.claimMoved(job.libraryId, job.paths)) ?? new Set<string>();
+
     const assetImports: Insertable<AssetTable>[] = [];
     await Promise.all(
-      job.paths.map(async (path) => {
-        try {
-          const asset = await this.processEntity(path, library.ownerId, job.libraryId);
-          assetImports.push(asset);
-        } catch (error) {
-          this.logger.error(`Error processing ${path} for library ${job.libraryId}: ${error}`);
-        }
-      }),
+      job.paths
+        .filter((path) => !moved.has(path))
+        .map(async (path) => {
+          try {
+            const asset = await this.processEntity(path, library.ownerId, job.libraryId);
+            assetImports.push(asset);
+          } catch (error) {
+            this.logger.error(`Error processing ${path} for library ${job.libraryId}: ${error}`);
+          }
+        }),
     );
 
     const assetIds = await this.assetRepository.createAll(assetImports);
@@ -576,6 +593,12 @@ export class LibraryService extends BaseService {
 
   @OnJob({ name: JobName.LibrarySyncFilesQueueAll, queue: QueueName.Library })
   async handleQueueSyncFiles(job: JobOf<JobName.LibrarySyncFilesQueueAll>): Promise<JobStatus> {
+    // v4 combines the on-disk walk and the online/offline diff in this one job.
+    // Wait to relink moved files until the last batch has been compared.
+    return this.n5Organize ? this.n5Organize.whileDiffing(job.id, () => this.scanLibrary(job)) : this.scanLibrary(job);
+  }
+
+  private async scanLibrary(job: JobOf<JobName.LibrarySyncFilesQueueAll>): Promise<JobStatus> {
     const library = await this.libraryRepository.get(job.id);
     if (!library) {
       this.logger.debug(`Library ${job.id} not found, skipping refresh`);
@@ -593,6 +616,15 @@ export class LibraryService extends BaseService {
       } else {
         this.logger.warn(`Skipping invalid import path: ${importPath}. Reason: ${validation.message}`);
       }
+    }
+
+    // A missing NAS mount must not move an entire footage collection to trash.
+    if (
+      validImportPaths.length !== library.importPaths.length &&
+      library.importPaths.some((folder) => isInFootageRoot(folder))
+    ) {
+      this.logger.warn('Skipping footage scan because one or more import paths are unavailable');
+      return JobStatus.Skipped;
     }
 
     if (validImportPaths.length === 0) {

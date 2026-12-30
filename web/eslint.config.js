@@ -1,3 +1,4 @@
+import './lint-env.js';
 import js from '@eslint/js';
 import tslintPluginCompat from '@koddsson/eslint-plugin-tscompat';
 import eslintPluginBetterTailwindcss from 'eslint-plugin-better-tailwindcss';
@@ -11,7 +12,6 @@ import parser from 'svelte-eslint-parser';
 import typescriptEslint from 'typescript-eslint';
 import fs from 'node:fs';
 import path from 'node:path';
-import './lint-env.js';
 
 const ROUTE_CONTINUE = "CallExpression[callee.object.name='Route'][callee.property.name='continue']";
 const NAVIGATION_PARAM_READ = [

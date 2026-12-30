@@ -46,6 +46,26 @@ import { UserController } from 'src/controllers/user.controller.js';
 import { VideoStreamController } from 'src/controllers/video-stream.controller.js';
 import { ViewController } from 'src/controllers/view.controller.js';
 import { WorkflowController } from 'src/controllers/workflow.controller.js';
+import { AlbumOrderController } from 'src/n5/album-order.controller.js';
+import { N5BadgesController } from 'src/n5/badges/badges.controller.js';
+import { N5CollectionController } from 'src/n5/collection/collection.controller.js';
+import { N5ColorController } from 'src/n5/color/color.controller.js';
+import { CullController } from 'src/n5/cull/cull.controller.js';
+import { N5FootageController } from 'src/n5/footage/footage.controller.js';
+import { N5ImportController } from 'src/n5/import/import.controller.js';
+import { N5AssetInfoController } from 'src/n5/info/asset-info.controller.js';
+import { N5StatusController } from 'src/n5/info/status.controller.js';
+import { N5LensController } from 'src/n5/lens/lens.controller.js';
+import { N5LibraryFilterController } from 'src/n5/library/library-filter.controller.js';
+import { N5LibrarySetController } from 'src/n5/library/library-set.controller.js';
+import { N5LiveController } from 'src/n5/live/live.controller.js';
+import { N5MigrateController } from 'src/n5/migrate/migrate.controller.js';
+import { N5NetworkController } from 'src/n5/network/network.controller.js';
+import { N5OrganizeController } from 'src/n5/organize/organize.controller.js';
+import { N5ProjectController } from 'src/n5/project/project.controller.js';
+import { UserSettingsController } from 'src/n5/settings/settings.controller.js';
+import { N5SpaceController } from 'src/n5/space.controller.js';
+import { N5TimelineController } from 'src/n5/timeline/timeline.controller.js';
 
 export const controllers = [
   ApiKeyController,
@@ -88,6 +108,26 @@ export const controllers = [
   SyncController,
   SystemConfigController,
   SystemMetadataController,
+  AlbumOrderController, // n5
+  UserSettingsController, // n5
+  CullController, // n5
+  N5BadgesController, // n5
+  N5CollectionController, // n5
+  N5ImportController, // n5
+  N5LiveController, // n5
+  N5AssetInfoController, // n5
+  N5LensController, // n5
+  N5NetworkController, // n5
+  N5StatusController, // n5
+  N5LibraryFilterController, // n5
+  N5LibrarySetController, // n5
+  N5TimelineController, // n5
+  N5ColorController, // n5
+  N5FootageController, // n5
+  N5OrganizeController, // n5
+  N5ProjectController, // n5
+  N5MigrateController, // n5
+  N5SpaceController, // n5
   TagController,
   TimelineController,
   TrashController,

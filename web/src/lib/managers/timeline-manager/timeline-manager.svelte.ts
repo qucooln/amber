@@ -15,6 +15,7 @@ import {
 } from '#lib/managers/timeline-manager/internal/search-support.svelte.ts';
 import { WebsocketSupport } from '#lib/managers/timeline-manager/internal/websocket-support.svelte.ts';
 import { userPreferencesManager } from '#lib/managers/user-preferences-manager.svelte.ts';
+import { fetchInSet } from '#lib/n5/library/library-set.svelte.ts';
 import { getAssetInfoQuery } from '#lib/queries/asset.query.ts';
 import { queryClient } from '#lib/queries/client.ts';
 import { getTimeBucketsQuery } from '#lib/queries/timeline.query.ts';
@@ -28,7 +29,13 @@ import {
   type TimelineDateTime,
   type TimelineYearMonth,
 } from '#lib/utils/timeline-util.ts';
-import { AssetOrder, AssetOrderBy, AssetVisibility, type AssetResponseDto } from '@immich/sdk';
+import {
+  AssetOrder,
+  AssetOrderBy,
+  AssetVisibility,
+  type AssetResponseDto,
+  type TimeBucketsResponseDto,
+} from '@immich/sdk';
 import { clamp, isEqual } from 'lodash-es';
 import { SvelteDate, SvelteSet } from 'svelte/reactivity';
 import { isMismatched, updateObject } from './internal/utils.svelte';
@@ -94,7 +101,11 @@ export class TimelineManager extends VirtualScrollManager {
   );
 
   static #INIT_OPTIONS = {};
+  #destroyed = false;
   #websocketSupport: WebsocketSupport | undefined;
+  // Each pending request only needs the clips hidden since that request started.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  #pendingMonths = new Set<Set<string>>();
   #options: TimelineManagerOptions = TimelineManager.#INIT_OPTIONS;
   #updatingViewportProximities = false;
   #scrollableElement: HTMLElement | undefined = $state();
@@ -267,6 +278,16 @@ export class TimelineManager extends VirtualScrollManager {
     return clamp((this.visibleWindow.top - month.top) / month.height, 0, 1);
   }
 
+  assetWindowFraction = 1;
+
+  setAssetWindowFraction(fraction: number) {
+    this.assetWindowFraction = fraction;
+    for (const month of this.months) {
+      if (!month.isInOrNearViewport || !month.isLoaded) continue;
+      for (const day of month.timelineDays) day.updateAssetBoundaries(true);
+    }
+  }
+
   override updateViewportProximities() {
     if (
       this.#updatingViewportProximities ||
@@ -309,8 +330,15 @@ export class TimelineManager extends VirtualScrollManager {
     }
   }
 
-  async #initializeTimelineMonths() {
-    const timebuckets = await queryClient.query(getTimeBucketsQuery({ ...authManager.params, ...this.#options }));
+  async #initializeTimelineMonths(signal: AbortSignal) {
+    const params = { ...authManager.params, ...this.#options };
+    // n5: a filtered or searched photos page: only its photos (lib/n5/library/library-set.svelte.ts)
+    const timebuckets = this.#options.n5Set
+      ? await fetchInSet<TimeBucketsResponseDto[]>('/api/n5/timeline/buckets', params, this.#options.n5Set, { signal })
+      : await queryClient.query(getTimeBucketsQuery(params));
+    if (signal.aborted) {
+      return;
+    }
 
     this.months = timebuckets.map((timeBucket) => {
       const date = new SvelteDate(timeBucket.timeBucket);
@@ -328,7 +356,7 @@ export class TimelineManager extends VirtualScrollManager {
   }
 
   async updateOptions(options: TimelineManagerOptions) {
-    if (options.deferInit) {
+    if (this.#destroyed || options.deferInit) {
       return;
     }
     if (this.#options !== TimelineManager.#INIT_OPTIONS && isEqual(this.#options, options)) {
@@ -336,28 +364,51 @@ export class TimelineManager extends VirtualScrollManager {
     }
 
     this.suspendTransitions = true;
+    this.#options = options;
     try {
+      // An already completed initTask does not run its cancellation callback on reset.
+      this.disconnect();
       await this.initTask.reset();
-      await this.#init(options);
+      if (this.#destroyed || this.#options !== options) {
+        return;
+      }
+      await this.#init();
+      if (!this.isInitialized || this.#options !== options) {
+        return;
+      }
       this.updateViewportGeometry(false);
       this.#createScrubberMonths();
     } finally {
-      this.suspendTransitions = false;
+      if (this.#options === options) {
+        this.suspendTransitions = false;
+      }
     }
   }
 
-  async #init(options: TimelineManagerOptions) {
+  #cancelMonthLoads() {
+    for (const month of this.months) {
+      if (!month.loader?.loading) {
+        continue;
+      }
+      // Even a viewer-requested month is obsolete when the timeline goes away.
+      month.loader.cancellable = true;
+      month.cancel();
+    }
+  }
+
+  async #init() {
     this.isInitialized = false;
+    this.#cancelMonthLoads();
     this.months = [];
     this.albumAssets.clear();
-    await this.initTask.execute(async () => {
-      this.#options = options;
-      await this.#initializeTimelineMonths();
-    }, true);
+    await this.initTask.execute((signal) => this.#initializeTimelineMonths(signal), true);
   }
 
   public override destroy() {
+    // A late bucket list must not reconnect this page to the upload stream.
+    this.#destroyed = true;
     this.initTask.cancel();
+    this.#cancelMonthLoads();
     this.disconnect();
     this.isInitialized = false;
 
@@ -369,7 +420,7 @@ export class TimelineManager extends VirtualScrollManager {
   }
 
   async updateViewport(viewport: Viewport) {
-    if (viewport.height === 0 && viewport.width === 0) {
+    if (this.#destroyed || (viewport.height === 0 && viewport.width === 0)) {
       return;
     }
 
@@ -378,7 +429,10 @@ export class TimelineManager extends VirtualScrollManager {
     }
 
     if (!this.initTask.executed) {
-      await (this.initTask.loading ? this.initTask.waitUntilCompletion() : this.#init(this.#options));
+      await (this.initTask.loading ? this.initTask.waitUntilCompletion() : this.#init());
+      if (this.#destroyed) {
+        return;
+      }
     }
 
     const changedWidth = viewport.width !== this.viewportWidth;
@@ -412,6 +466,9 @@ export class TimelineManager extends VirtualScrollManager {
   }
 
   async loadTimelineMonth(yearMonth: TimelineYearMonth, options?: { cancelable: boolean }): Promise<void> {
+    if (this.#destroyed) {
+      return;
+    }
     const cancelable = options?.cancelable ?? true;
     const timelineMonth = getTimelineMonthByDate(this, yearMonth);
     if (!timelineMonth) {
@@ -423,9 +480,16 @@ export class TimelineManager extends VirtualScrollManager {
     }
 
     const executionStatus = await timelineMonth.loader?.execute(async (signal: AbortSignal) => {
-      await loadFromTimeBuckets(this, timelineMonth, this.#options, signal);
+      // eslint-disable-next-line svelte/prefer-svelte-reactivity
+      const hidden = new Set<string>();
+      this.#pendingMonths.add(hidden);
+      try {
+        await loadFromTimeBuckets(this, timelineMonth, this.#options, signal, hidden);
+      } finally {
+        this.#pendingMonths.delete(hidden);
+      }
     }, cancelable);
-    if (executionStatus === 'LOADED') {
+    if (executionStatus === 'LOADED' && !this.#destroyed && this.months.includes(timelineMonth)) {
       updateGeometry(this, timelineMonth, { invalidateHeight: false });
       this.updateViewportProximities();
     }
@@ -527,6 +591,17 @@ export class TimelineManager extends VirtualScrollManager {
   update(ids: string[], callback: (asset: TimelineAsset) => void) {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity
     return this.#runAssetCallback(new Set(ids), callback);
+  }
+
+  hideAsset(id: string) {
+    if (this.#options.visibility === AssetVisibility.Hidden) {
+      return;
+    }
+    for (const hidden of this.#pendingMonths) {
+      hidden.add(id);
+    }
+    this.albumAssets.delete(id);
+    this.removeAssets([id]);
   }
 
   removeAssets(ids: string[]) {
@@ -672,6 +747,7 @@ export class TimelineManager extends VirtualScrollManager {
 
   isExcluded(asset: TimelineAsset) {
     return (
+      (this.#options.visibility === undefined && asset.visibility === AssetVisibility.Hidden) ||
       isMismatched(this.#options.visibility, asset.visibility) ||
       isMismatched(this.#options.isFavorite, asset.isFavorite) ||
       isMismatched(this.#options.isTrashed, asset.isTrashed) ||

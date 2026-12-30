@@ -104,6 +104,7 @@
               />
             {/if}
             <IconButton
+              data-n5-tag-people
               aria-label={$t('tag_people')}
               icon={mdiPlus}
               size="medium"
