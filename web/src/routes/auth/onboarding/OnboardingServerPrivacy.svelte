@@ -7,12 +7,13 @@
   import { t } from 'svelte-i18n';
 
   const query = createPreloadedQuery(getAdminConfigQuery);
+  const initialMapEnabled = query.data.map.enabled;
   const configToEdit = $state(cloneDeep(query.data));
 
   onDestroy(() => {
-    void executeMutation(updateAdminConfigMutation, {
-      map: configToEdit.map,
-    });
+    if (configToEdit.map.enabled !== initialMapEnabled) {
+      void executeMutation(updateAdminConfigMutation, { map: configToEdit.map });
+    }
   });
 </script>
 

@@ -21,7 +21,7 @@
   import { Code, Heading, IconButton, Link, Text, modalManager } from '@immich/ui';
   import { mdiInformationOutline } from '@mdi/js';
   import { keepPreviousData } from '@tanstack/svelte-query';
-  import { cloneDeep, debounce } from 'lodash-es';
+  import { cloneDeep, debounce, isEqual } from 'lodash-es';
   import { onDestroy, untrack } from 'svelte';
   import { t } from 'svelte-i18n';
   import { fade, slide } from 'svelte/transition';
@@ -48,6 +48,7 @@
 
   const query = createPreloadedQuery(getAdminConfigQuery);
   const config = $derived(query.data);
+  const initialStorageTemplate = untrack(() => config.storageTemplate);
   let configToEdit = $state(cloneDeep(config));
 
   const enabledField = createAdminConfigField(() => 'storageTemplate.enabled');
@@ -128,7 +129,7 @@
 
   onDestroy(() => {
     updateDebouncedTemplate.cancel();
-    if (saveOnClose) {
+    if (saveOnClose && !isEqual(configToEdit.storageTemplate, initialStorageTemplate)) {
       void executeMutation(updateAdminConfigMutation, { storageTemplate: configToEdit.storageTemplate });
     }
   });
