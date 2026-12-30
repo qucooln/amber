@@ -28,10 +28,11 @@ jobs:
         run: bash docker/amber/test.sh
       - name: Build and install in a fresh directory
         run: bash install.sh "$RUNNER_TEMP/amber-demo"
-      - name: Check registration, compatibility and upgrade policy
+      - name: Verify build provenance, upgrade policy and media persistence
         run: |
           python3 - <<'PY'
-          import json, secrets
+          import json, os, secrets, subprocess
+          from pathlib import Path
           from urllib.request import Request, urlopen
 
           def api(path, body=None, token=None):
@@ -48,6 +49,10 @@ jobs:
           account = dict(email='preview@example.com', password=secrets.token_hex(24))
           api('auth/admin-sign-up', dict(name='Amber preview', **account))
           token = api('auth/login', account)['accessToken']
+          about = api('server/about', token=token)
+          assert about['sourceCommit'] == os.environ['GITHUB_SHA']
+          assert about['sourceUrl'] == 'https://github.com/qucooln/amber/commit/' + os.environ['GITHUB_SHA']
+          assert about['versionUrl'] == 'https://github.com/qucooln/amber/releases'
           config = api('admin/config', token=token)
           assert config['newVersionCheck']['enabled'] is False
           assert config['machineLearning']['enabled'] is False
@@ -55,6 +60,22 @@ jobs:
           for path in ['server/version-check', 'system-metadata/version-check-state']:
               state = api(path, token=token)
               assert state['releaseVersion'] is None and state['checkedAt'] is None
+
+          sample = Path('web/static/apple-icon-180.png')
+          upload = subprocess.run([
+              'curl', '--fail', '--silent', '--show-error', '--max-time', '30', '-H', '@-',
+              '-F', f'assetData=@{sample}', '-F', 'fileCreatedAt=2026-01-02T03:04:05.000Z',
+              '-F', 'fileModifiedAt=2026-01-02T03:04:05.000Z', 'http://127.0.0.1:2284/api/assets',
+          ], input=f'Authorization: Bearer {token}\n', text=True, stdout=subprocess.PIPE, check=True)
+          asset_id = json.loads(upload.stdout)['id']
+          target = Path(os.environ['RUNNER_TEMP']) / 'amber-demo'
+          subprocess.run(['docker', 'compose', 'down'], cwd=target, check=True)
+          subprocess.run(['docker', 'compose', 'up', '-d', '--wait', '--wait-timeout', '300'], cwd=target, check=True)
+          token = api('auth/login', account)['accessToken']
+          request = Request(f'http://127.0.0.1:2284/api/assets/{asset_id}/original',
+                            headers={'Authorization': 'Bearer ' + token})
+          with urlopen(request, timeout=30) as original:
+              assert original.read() == sample.read_bytes(), 'Original changed after recreating the stack'
           PY
       - name: Stop the temporary stack
         if: always()

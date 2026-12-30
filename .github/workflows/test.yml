@@ -87,6 +87,9 @@ jobs:
             .github:
               - '.github/**'
           force: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.created }}
+          force-filters: |
+            - '.github/workflows/test.yml'
+            - '.github/actions/**'
           force-events: 'workflow_dispatch'
 
   native-tests:
