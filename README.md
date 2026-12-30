@@ -1,91 +1,89 @@
 ![Amber](docs/amber/cover.svg)
 
 <p align="center">
-  <a href="docs/amber/README.en.md">English</a> ·
-  <a href="docs/amber/README.zh-Hant.md">繁體中文</a> ·
-  <a href="docker/amber/README.md#zh-cn">安装指南</a> ·
-  <a href="#时间线与年轮">时间线与年轮</a> ·
-  <a href="#搜索与筛选">搜索与筛选</a> ·
-  <a href="#导入与挑片">导入与挑片</a> ·
-  <a href="#动态屏保">动态屏保</a> ·
-  <a href="#移动端">移动端</a>
+  <a href="docker/amber/README.md#en">Installation</a> ·
+  <a href="#timeline-and-rings">Timeline and rings</a> ·
+  <a href="#search-and-filters">Search and filters</a> ·
+  <a href="#import-and-culling">Import and culling</a> ·
+  <a href="#screensaver">Screensaver</a> ·
+  <a href="#mobile-web">Mobile web</a>
 </p>
 
-**Amber** 是一款自托管的照片与视频管理应用，支持桌面和移动浏览器。原片保存在你自己的 NAS 或服务器上，语义搜索和人脸识别都可以在本地运行。
+**Amber** is a self-hosted photo and video library for desktop and mobile browsers. Store originals on your own NAS or server and run semantic search and face recognition locally.
 
-Amber 基于 [Immich](https://github.com/immich-app/immich) 开发，提供年轮视图、相机存储卡导入、并排挑片和 Log 视频色彩还原等功能。
+Amber builds on [Immich](https://github.com/immich-app/immich) with a circular timeline, memory card imports, side-by-side photo comparisons and color-corrected previews of Log footage.
 
-> **0.3.0 预览版** 支持在 Linux x86_64 上用 Docker Compose [独立试装](docker/amber/README.md#zh-cn)。请用样片和全新目录，勿连接现有 Immich 数据库或照片库。地图和机器学习默认关闭，安装包不含模型镜像或权重。
+> **0.3.0 preview** supports [a fresh installation](docker/amber/README.md#en) with Docker Compose on Linux x86_64. Use sample media and a new directory. Keep existing Immich databases and photo libraries separate. Maps and machine learning are disabled by default. The kit excludes the model service image and weights.
 >
-> Amber 维护团队负责合并和验证上游变更。管理员按 Amber 发布说明升级，请勿直接换用 Immich 镜像。
+> Amber maintainers integrate and test upstream changes. Administrators should follow Amber release notes for upgrades. Never replace the Amber image with an Immich image.
 
-![Amber 桌面图库，左侧是相册目录，底部是时间轴，右侧汇总当前照片的色调、相机和地点](docs/amber/media/day.jpg)
+![Amber on desktop with albums on the left, a timeline below the photos and a breakdown of colors, cameras and locations on the right](docs/amber/media/day.jpg)
 
-## 时间线与年轮
+## Timeline and rings
 
-你可以在**年轮、年、月、日**四种视图间直接切换。桌面版底部的时间轴显示每个月拍摄的照片和视频数量。拖选一段时间，即可查看这段时间内的所有素材。
+Switch directly between **Rings, Years, Months and Days**. The timeline at the bottom of the desktop view shows how many items you shot each month. Drag across it to filter the library to a date range.
 
-在年轮视图中，每一圈代表一年，由内向外按年份排列。开启「对齐月份」，不同年份的同一个月会排在同一方向，方便对比历年同期的照片。
+In Rings, each circle represents one year, with the newest year on the outside. Align the months to compare photos taken at the same time of year across your library.
 
 <p align="center">
-  <img src="docs/amber/media/years.webp" width="720" alt="年份网格切换为年轮，指针沿圆环移动时，圆心显示对应的照片预览">
+  <img src="docs/amber/media/years.webp" width="720" alt="The year grid folds into rings. Moving along a ring previews each photo in the center.">
 </p>
 
-鼠标悬停可暂停当前年轮，沿圈拖动可逐张预览。单击展开这一年，按住 `Shift` 单击可直接打开照片。
+Hover to pause a ring and drag along it to preview photos. Click to open the year or hold `Shift` and click to open a photo directly.
 
-## 搜索与筛选
+## Search and filters
 
-在桌面按 `⌘ K` 或 `Ctrl K`，输入「去年在巴黎拍的日落」。Amber 会将「去年」转换为日期范围，在图库中匹配地点「巴黎」，再用视觉模型查找画面中的「日落」。移除「巴黎」就能查看去年在各地拍摄的日落。
+Press `⌘ K` or `Ctrl K` on desktop and type **Paris sunset last year**. Amber turns “last year” into a date range, matches Paris against places in your library and uses a vision model to find sunsets. Remove the location filter to see sunsets from the entire year.
 
-![图库上方的搜索面板，可按机型、分辨率、帧率、色彩、时长和日期筛选](docs/amber/media/filters.jpg)
+![Search filters for camera, resolution, frame rate, color, duration and date above the photo grid](docs/amber/media/filters.jpg)
 
-- 给人物命名后，可以用**姓名、地点和日期**组合搜索。
-- 按**机型、分辨率、帧率、色彩和时长**筛选视频，例如只看某台相机拍摄的 4K 60 fps 片段。
-- 在侧栏「分布」中，将地点、机型、星级等条件保存为**规则合集**。之后导入的照片只要符合条件，就会自动加入合集。
+- Once you’ve named someone, search by **name, location and date** together.
+- Filter video by **camera, resolution, frame rate, color profile and duration**. For example, find 4K clips shot at 60 fps on a specific camera.
+- Save filters such as location, camera and star rating as **rule collections** under Lenses in the sidebar. New imports appear in the collection when they match.
 
-画面内容搜索需要启用机器学习并完成索引。中文检索需要支持中文的模型。
+Visual search requires machine learning and a completed index. The model determines which languages you can search in.
 
-## 导入与挑片
+## Import and culling
 
-从相机存储卡导入照片和视频时，Amber 会先列出卡上的文件，默认勾选新素材。在同一标签页内切回图库，上传会在后台继续。
+Preview the files on a memory card before importing. Amber preselects new files and keeps uploading while you browse the library in the same tab.
 
-配对成功的**实况照片**（Live Photos）有独立标识，可以播放动态片段，也可以与普通视频分开筛选。
+Paired **Live Photos** have their own badge. You can play the motion clip and filter Live Photos separately from regular videos.
 
-在桌面选中一组照片，按 `C` 进入挑片模式，按 `G` 可并排比较最多四张照片。
+Select a group of photos on desktop and press `C` to start culling. Press `G` to compare up to four shots side by side.
 
-![挑片模式下的大图预览、底部胶片条和标记工具](docs/amber/media/cull.jpg)
+![The culling view with a large preview, a filmstrip and keyboard shortcuts](docs/amber/media/cull.jpg)
 
-| 操作 | 快捷键 |
-| --- | --- |
-| 上一张、下一张 | `←`、`→` |
-| 保留、淘汰、清除标记 | `P`、`X`、`U` |
-| 评星、清除星级 | `1`–`5`、`0` |
+| Action                       | Keys          |
+| ---------------------------- | ------------- |
+| Previous or next photo       | `←`, `→`      |
+| Keep, reject or clear a flag | `P`, `X`, `U` |
+| Rate or clear a rating       | `1`–`5`, `0`  |
 
-「淘汰」只添加标记，原片仍保留在图库中。选好的照片和视频可以加入相册，也可以导出到**剪辑项目**。导出时，Amber 会将原片复制到项目文件夹并校验副本。
+Rejecting a photo only flags it. The original stays in your library. Add selected photos and videos to an album or export them to an **editing project**. On export, Amber copies the originals into the project folder and verifies each copy.
 
-## 动态屏保
+## Screensaver
 
-在年轮视图中打开「屏保」，按相册、日期、收藏或媒体类型选择播放范围，也可以逐项选择照片和视频。两种布局共用同一组素材。
+Open the screensaver from Rings. Choose albums, dates, favorites or media types, or select individual photos and videos. Both layouts use the same selection.
 
-![年轮屏保，2018 至 2026 年的照片组成九圈，中央显示当前照片，两侧按横竖构图排列](docs/amber/media/screensaver.jpg)
+![The Rings screensaver with nine years of photos from 2018 to 2026, a central preview and a mix of portrait and landscape images on either side](docs/amber/media/screensaver.jpg)
 
-- **年轮**（`1`）在圆心展示当前照片，对应的缩略图在环上高亮。两侧的照片各自缓慢平移或缩放。
-- **照片墙**（`2`）根据横竖构图自动排版，多段视频可以同时静音播放。
+- **Rings** (`1`) displays the current photo in the center and highlights its thumbnail on the ring. Photos on either side pan and zoom independently.
+- **Photo wall** (`2`) arranges portrait and landscape shots to fit the screen. Multiple videos can play side by side with audio muted.
 
-播放 DJI D-Log 和 Apple Log 视频时，屏保会应用已配置的色彩查找表（LUT）。未配置时使用内置色彩转换，原文件保持不变。
+For DJI D-Log and Apple Log footage, the screensaver applies your configured lookup table (LUT) or falls back to a built-in color transform. Playback leaves the original files unchanged.
 
-## 移动端
+## Mobile web
 
-用手机浏览器打开 Amber，拖动时间标尺定位日期，左右滑动切换照片。上滑可查看拍摄时间、地点、机型、镜头和曝光参数。
+Drag the time ruler to jump to a date in your phone’s browser. Swipe left or right to move between photos, or swipe up to inspect the time, location, camera, lens and exposure settings.
 
 <p align="center">
-  <img src="docs/amber/media/phone.jpg" width="30%" alt="按日期分组的手机图库和右侧时间标尺">
-  <img src="docs/amber/media/phone-view.jpg" width="30%" alt="手机上的单张照片预览">
-  <img src="docs/amber/media/phone-info.jpg" width="30%" alt="照片详情中的拍摄参数、地点和文件信息">
+  <img src="docs/amber/media/phone.jpg" width="30%" alt="Photos grouped by date with a time ruler on the right">
+  <img src="docs/amber/media/phone-view.jpg" width="30%" alt="A single photo in the mobile viewer">
+  <img src="docs/amber/media/phone-info.jpg" width="30%" alt="Capture settings, location and file details">
 </p>
 
 ---
 
-Amber 独立维护，采用 [AGPL-3.0](LICENSE) 许可证。感谢 [Immich](https://github.com/immich-app/immich) 社区的贡献。
+Amber is an independently maintained fork of [Immich](https://github.com/immich-app/immich), licensed under [AGPL-3.0](LICENSE). Thanks to the Immich community for its work.
 
-[剪辑项目目录](docs/amber/project-folders.md) · [开发环境配置](docs/docs/developer/setup.md#server-and-web-apps) · [版本说明](docs/amber/development.md) · [示例图库与摄影署名](docs/amber/media/credits.md)
+[Edit project folders](docs/amber/project-folders.md#en) · [Development setup](docs/docs/developer/setup.md#server-and-web-apps) · [Versioning (in Chinese)](docs/amber/development.md) · [Sample library and photo credits](docs/amber/media/credits.md)
