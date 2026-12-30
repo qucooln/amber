@@ -204,9 +204,16 @@
     closeViewer();
   };
 
-  const onStackUpdate = ({ id, assets }: StackResponseDto) => {
-    if (stackId === id && assets.every((stackedAsset) => stackedAsset.id !== cursor.current.id)) {
-      showStackedAsset(assets[0]);
+  const onStackUpdate = ({ id, assets, primaryAssetId }: StackResponseDto) => {
+    if (stackId !== id || assets.length === 0 || assets.some((item) => item.id === cursor.current.id)) {
+      return;
+    }
+    const removedId = cursor.current.id;
+    const next = assets.find((item) => item.id === primaryAssetId) ?? assets[0];
+    previewStackedAsset = undefined;
+    cursor = { ...cursor, current: { ...next, stack: { id, primaryAssetId: next.id, assetCount: assets.length } } };
+    if (assetViewerManager.asset?.id === removedId) {
+      assetViewerManager.setAsset(cursor.current);
     }
   };
 

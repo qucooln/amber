@@ -86,6 +86,7 @@ test.describe('stack', () => {
 
     expect(api.removeAssetFromStack).toHaveBeenCalledWith({ params: { id: stack.id, assetId: removed.id } });
     await expect(app.toast('removed_from_stack')).toBeVisible();
+    await app.viewer.waitForAsset(stack.assets[0]);
     await expect(app.viewer.stackAssets).toHaveCount(2);
     await expect(app.viewer.stackThumbnail(removed)).toHaveCount(0);
   });
