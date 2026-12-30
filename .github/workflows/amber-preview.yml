@@ -2,7 +2,7 @@ name: Amber installation
 on:
   workflow_dispatch:
   push:
-    branches: ['prepare/amber-0.3.0', 'release/amber-*']
+    branches: [main, 'release/amber-*']
     paths:
       - '.github/workflows/amber-preview.yml'
       - 'install.sh'

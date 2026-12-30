@@ -4,19 +4,7 @@ sidebar_position: 2
 
 # Setup
 
-:::warning
-Make sure to read the [`CONTRIBUTING.md`](https://github.com/immich-app/immich/blob/main/CONTRIBUTING.md) before you dive into the code.
-:::
-
-:::note
-If there's a feature you're planning to work on, just give us a heads up in [#contributing](https://discord.com/channels/979116623879368755/1071165397228855327) on [our Discord](https://discord.immich.app) so we can:
-
-1. Let you know if it's something we would accept into Immich
-2. Provide any guidance on how something like that would ideally be implemented
-3. Ensure nobody is already working on that issue/feature so we don't duplicate effort
-
-Thanks for being interested in contributing 😊
-:::
+For Amber changes, read [Contributing to Amber](https://github.com/qucooln/amber/blob/main/CONTRIBUTING.md). To try the app without a development environment, use the [isolated installation guide](https://github.com/qucooln/amber/blob/main/docker/amber/README.md). The development tools and package names below come from Immich.
 
 ## Environment
 
@@ -24,9 +12,9 @@ Thanks for being interested in contributing 😊
 
 This environment includes the services below. Additional details are available in each service's README.
 
-- Server - [`/server`](https://github.com/immich-app/immich/tree/main/server)
-- Web app - [`/web`](https://github.com/immich-app/immich/tree/main/web)
-- Machine learning - [`/machine-learning`](https://github.com/immich-app/immich/tree/main/machine-learning)
+- Server - [`/server`](https://github.com/qucooln/amber/tree/main/server)
+- Web app - [`/web`](https://github.com/qucooln/amber/tree/main/web)
+- Machine learning - [`/machine-learning`](https://github.com/qucooln/amber/tree/main/machine-learning)
 - Redis
 - PostgreSQL development database with exposed port `5432` so you can use any database client to access it
 
@@ -136,7 +124,7 @@ The mobile app asks you what backend to connect to. You can utilize the demo bac
 #### UI components and widget previews
 
 Shared design-system widgets (buttons, inputs, forms) live in the
-[`immich_ui` package](https://github.com/immich-app/immich/tree/main/mobile/packages/ui/)
+[`immich_ui` package](https://github.com/qucooln/amber/tree/main/mobile/packages/ui/)
 under `mobile/packages/ui/`. Components are defined in `lib/src/components/`
 and have matching previews in `lib/src/previews/`.
 

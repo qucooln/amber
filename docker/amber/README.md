@@ -9,13 +9,17 @@
 
 ### 安装
 
-在 Amber 仓库根目录执行。脚本构建当前 Git 提交，忽略未提交的更改。构建需要联网获取基础镜像、工具链、软件包和经 SHA-256 校验的 FFmpeg。首次启动还需要获取固定摘要的 PostgreSQL 和 Valkey 镜像。
+请用 Git 克隆仓库。GitHub 下载的 ZIP 缺少构建所需的 Git 提交信息。脚本构建当前 Git 提交，忽略未提交的更改。构建需要联网获取基础镜像、工具链、软件包和经 SHA-256 校验的 FFmpeg。首次启动还需要获取固定摘要的 PostgreSQL 和 Valkey 镜像。
 
 ```bash
+git clone --depth 1 https://github.com/qucooln/amber.git
+cd amber
 bash install.sh "$HOME/amber-demo"
 ```
 
-访问 [本机端口 2284](http://127.0.0.1:2284)。如需转移到另一台 Linux amd64 主机，可改用以下流程。将整个 `amber-kit` 目录传到目标机再运行后两条命令。仅使用可信来源，校验和只能检出文件变动。
+在浏览器打开 [本机端口 2284](http://127.0.0.1:2284)。若 Amber 装在远程主机，先在自己的电脑上运行 `ssh -N -L 127.0.0.1:2284:127.0.0.1:2284 user@nas`，将 `user@nas` 换成实际 SSH 用户名和主机地址。保持连接后打开同一链接，无需向公网开放端口。
+
+如需在另一台 Linux amd64 主机安装，可在克隆后用以下流程替代 `bash install.sh`。将整个 `amber-kit` 目录传到目标机再运行后两条命令。仅使用可信来源，校验和只能检出文件变动。
 
 ```bash
 bash docker/amber/package.sh "$HOME/amber-kit"
@@ -48,13 +52,17 @@ This is an isolated trial for Linux x86_64. Use a spare host with a local Docker
 
 ### Install
 
-Run from the Amber repository root. The build uses the current Git commit and excludes uncommitted changes. It needs network access for base images, toolchains, packages and a SHA-256-verified FFmpeg download. First startup also needs the digest-pinned PostgreSQL and Valkey images.
+Clone with Git. The GitHub ZIP lacks the commit metadata required for the build. The build uses the current Git commit and excludes uncommitted changes. It needs network access for base images, toolchains, packages and a SHA-256-verified FFmpeg download. First startup also needs the digest-pinned PostgreSQL and Valkey images.
 
 ```bash
+git clone --depth 1 https://github.com/qucooln/amber.git
+cd amber
 bash install.sh "$HOME/amber-demo"
 ```
 
-Open [localhost on port 2284](http://127.0.0.1:2284). To install on another Linux amd64 host, use the alternative below. Copy the entire `amber-kit` directory to the target before running the last two commands there. Use a trusted source. Checksums only detect file changes.
+Open [localhost on port 2284](http://127.0.0.1:2284). For a remote installation, first run `ssh -N -L 127.0.0.1:2284:127.0.0.1:2284 user@nas` on your computer with your SSH username and host in place of `user@nas`. Keep the tunnel open and use the same link. No public port is needed.
+
+To install on another Linux amd64 host, run the following after cloning in place of `bash install.sh`. Copy the entire `amber-kit` directory to the target before running the last two commands there. Use a trusted source. Checksums only detect file changes.
 
 ```bash
 bash docker/amber/package.sh "$HOME/amber-kit"
@@ -87,13 +95,17 @@ Project exports persist in `projects/` under the installation directory, mounted
 
 ### 安裝
 
-從 Amber 儲存庫根目錄執行。指令碼以目前的 Git 提交建置，略過未提交的變更。建置時須連網取得基礎映像檔、工具鏈、套件及經 SHA-256 驗證的 FFmpeg。首次啟動還需取得以摘要鎖定的 PostgreSQL 和 Valkey 映像檔。
+請用 Git 複製儲存庫。GitHub 提供的 ZIP 缺少建置所需的 Git 提交資訊。指令碼以目前的 Git 提交建置，略過未提交的變更。建置時須連網取得基礎映像檔、工具鏈、套件及經 SHA-256 驗證的 FFmpeg。首次啟動還需取得以摘要鎖定的 PostgreSQL 和 Valkey 映像檔。
 
 ```bash
+git clone --depth 1 https://github.com/qucooln/amber.git
+cd amber
 bash install.sh "$HOME/amber-demo"
 ```
 
-開啟[本機連接埠 2284](http://127.0.0.1:2284)。若要在另一台 Linux amd64 主機安裝，可改用以下流程。將整個 `amber-kit` 目錄複製到目標主機，再於該處執行最後兩行。僅使用可信來源，校驗碼只能偵測檔案變動。
+開啟[本機連接埠 2284](http://127.0.0.1:2284)。若 Amber 安裝在遠端主機，請先在自己的電腦上執行 `ssh -N -L 127.0.0.1:2284:127.0.0.1:2284 user@nas`，將 `user@nas` 換成實際的 SSH 使用者名稱及主機位址。保持連線並開啟同一連結，無須對外開放連接埠。
+
+若要在另一台 Linux amd64 主機安裝，可在複製儲存庫後用以下流程取代 `bash install.sh`。將整個 `amber-kit` 目錄複製到目標主機，再於該處執行最後兩行。僅使用可信來源，校驗碼只能偵測檔案變動。
 
 ```bash
 bash docker/amber/package.sh "$HOME/amber-kit"

@@ -85,6 +85,7 @@ jobs:
               - 'mise.lock'
             .github:
               - '.github/**'
+          force: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.created }}
           force-events: 'workflow_dispatch'
 
   native-tests:
@@ -679,6 +680,8 @@ jobs:
     needs: pre-job
     if: ${{ fromJSON(needs.pre-job.outputs.should_run).machine-learning == true }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: ./machine-learning
