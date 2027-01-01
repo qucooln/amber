@@ -28,9 +28,16 @@ import { mimeTypes } from 'src/utils/mime-types.js';
 
 const pageSize = 25_000;
 const blocked = () => new UnauthorizedException('Invalid viewer session');
-const originalName = (file: MediaFile) => {
-  const suffix = extname(file.original).toLowerCase();
-  return `Amber-${file.id}${/^\.[a-z0-9]{1,10}$/.test(suffix) ? suffix : '.bin'}`;
+// The file an account allowed to download gets: once a photo has been edited, the rendition with the edits applied
+// (as a shared link gets), never the file from before them: what was cropped away is not for the account to see.
+// None of it made yet: nothing.
+const downloadOf = (file: MediaFile) => {
+  const path = file.edited ? file.rendition : file.original;
+  if (!path) {
+    return;
+  }
+  const suffix = extname(path).toLowerCase();
+  return { path, name: `Amber-${file.id}${/^\.[a-z0-9]{1,10}$/.test(suffix) ? suffix : '.bin'}` };
 };
 
 @Injectable()
@@ -127,7 +134,8 @@ export class N5ViewerService {
     if (previous) {
       await this.logout(previous);
     }
-    this.attempts.delete(ip);
+    // (the attempts of this address stay counted: forgotten here, signing in to one account between guesses at
+    // another would leave those unlimited)
     return { token, account: await this.me(token) };
   }
 
@@ -189,9 +197,13 @@ export class N5ViewerService {
       throw new NotFoundException();
     }
     if (kind === 'original') {
-      return { path: file.original, type: 'application/octet-stream', download: originalName(file) };
+      const download = downloadOf(file);
+      if (!download) {
+        throw new NotFoundException();
+      }
+      return { path: download.path, type: 'application/octet-stream', download: download.name };
     }
-    const allowSource = kind === 'video' && file.video && me.flags.downloadOriginal;
+    const allowSource = kind === 'video' && file.video && me.flags.downloadOriginal && !file.edited;
     const image = kind === 'thumb' ? file.thumb : (file.preview ?? file.thumb);
     const playback = file.encoded ?? (allowSource ? file.original : null);
     const path = kind === 'video' ? file.video && playback : image;
@@ -219,9 +231,17 @@ export class N5ViewerService {
     if (files.length !== ids.length || ids.some((id) => !allowed.has(id))) {
       throw new NotFoundException();
     }
-    const zip = this.storage.createZipStream();
+    const downloads = [];
     for (const file of files) {
-      zip.addFile(file.original, originalName(file));
+      const download = downloadOf(file);
+      if (!download) {
+        throw new NotFoundException();
+      }
+      downloads.push(download);
+    }
+    const zip = this.storage.createZipStream();
+    for (const { path, name } of downloads) {
+      zip.addFile(path, name);
     }
     void zip.finalize().catch((error: Error) => zip.stream.destroy(error));
     return { stream: zip.stream, type: 'application/zip', disposition: 'attachment; filename="Amber.zip"' };

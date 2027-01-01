@@ -25,12 +25,18 @@ async function setup() {
   const { user: owner } = await ctx.newUser({ isAdmin: true });
   const { user: other } = await ctx.newUser();
   const ownerId = owner.id;
-  const { asset: photo } = await ctx.newAsset({ ownerId });
-  const { asset: manual } = await ctx.newAsset({ ownerId });
-  const { asset: denied } = await ctx.newAsset({ ownerId });
-  const { asset: foreign } = await ctx.newAsset({ ownerId: other.id });
-  const { asset: motion } = await ctx.newAsset({ ownerId, type: AssetType.Video });
-  await ctx.newAsset({ ownerId, livePhotoVideoId: motion.id });
+  // an asset as the library holds it once its file has been read (`ctx.newAsset` alone: one that was only just added)
+  const newAsset = async (dto: Parameters<typeof ctx.newAsset>[0]) => {
+    const made = await ctx.newAsset(dto);
+    await ctx.newJobStatus({ assetId: made.asset.id });
+    return made;
+  };
+  const { asset: photo } = await newAsset({ ownerId });
+  const { asset: manual } = await newAsset({ ownerId });
+  const { asset: denied } = await newAsset({ ownerId });
+  const { asset: foreign } = await newAsset({ ownerId: other.id });
+  const { asset: motion } = await newAsset({ ownerId, type: AssetType.Video });
+  await newAsset({ ownerId, livePhotoVideoId: motion.id });
   const { album: first } = await ctx.newAlbum({ ownerId }, [photo.id, denied.id, foreign.id, motion.id]);
   const { album: second } = await ctx.newAlbum({ ownerId }, [photo.id, denied.id]);
   const { album: external } = await ctx.newAlbum({ ownerId: other.id }, [foreign.id]);
@@ -54,6 +60,7 @@ async function setup() {
   assert.isDefined(profile);
   return {
     ctx,
+    newAsset,
     ownerId,
     repository,
     preview,
@@ -72,10 +79,10 @@ async function setup() {
 
 describe(N5ViewerRepository.name, () => {
   it('excludes iPhone shots and screenshots independently across every source and rechecks cached lists', async () => {
-    const { ctx, ownerId, repository, save, profile, photo, manual, denied, foreign, motion } = await setup();
+    const { ctx, newAsset, ownerId, repository, save, profile, photo, manual, denied, foreign, motion } = await setup();
     await ctx.newExif({ assetId: photo.id, make: 'Apple', model: 'iPhone 15 Pro' });
     await db.updateTable('asset').set({ originalFileName: 'Screenshot_01.jpg' }).where('id', '=', manual.id).execute();
-    const { asset: video } = await ctx.newAsset({ ownerId, type: AssetType.Video });
+    const { asset: video } = await newAsset({ ownerId, type: AssetType.Video });
     await ctx.newExif({ assetId: video.id, model: 'iPhone 12' });
     const filter: Draft['filter'] = {
       mode: 'deny',
@@ -104,7 +111,7 @@ describe(N5ViewerRepository.name, () => {
   });
 
   it('combines rule matches with album and individual grants, and keeps later matches pending', async () => {
-    const { ctx, ownerId, repository, save, preview, profile, manual, photo, denied } = await setup();
+    const { ctx, newAsset, ownerId, repository, save, preview, profile, manual, photo, denied } = await setup();
     const filter: Draft['filter'] = {
       mode: 'allow',
       match: 'all',
@@ -113,8 +120,8 @@ describe(N5ViewerRepository.name, () => {
         { field: 'city', value: 'bay' },
       ],
     };
-    const { asset: match } = await ctx.newAsset({ ownerId });
-    const { asset: partial } = await ctx.newAsset({ ownerId });
+    const { asset: match } = await newAsset({ ownerId });
+    const { asset: partial } = await newAsset({ ownerId });
     await ctx.newExif({ assetId: match.id, model: 'X-T5', city: 'Bay' });
     await ctx.newExif({ assetId: partial.id, model: 'X-T5', city: 'Hill' });
     const saved = await save({ ...profile, filter });
@@ -130,6 +137,57 @@ describe(N5ViewerRepository.name, () => {
     expect(await repository.files(approved, [partial.id])).toHaveLength(1);
     await db.updateTable('asset_exif').set({ model: 'Other' }).where('assetId', '=', partial.id).execute();
     expect(await repository.files(approved, [partial.id])).toEqual([]);
+  });
+
+  it('keeps a newly added asset out of every rule-based grant until its metadata has been read', async () => {
+    const { ctx, newAsset, ownerId, repository, save, preview, profile } = await setup();
+    const open = { ...profile, albums: [], include: [], exclude: [], auto: true };
+    const deny = await save({
+      ...open,
+      filter: { mode: 'deny', match: 'any', rules: [{ field: 'kind', value: 'iphone' }] },
+    });
+    assert.isDefined(deny);
+    // (no camera is known of it yet: the rule cannot tell that it is to be kept back)
+    const { asset: added } = await ctx.newAsset({ ownerId });
+    expect(await repository.files(deny, [added.id])).toEqual([]);
+    const listed = await repository.items(deny, 0, 100);
+    expect(listed.items.map((item) => item.id)).not.toContain(added.id);
+    const reviewed = await preview(deny);
+    expect(reviewed.items.map((item) => item.id)).not.toContain(added.id);
+    await ctx.newExif({ assetId: added.id, make: 'Apple', model: 'iPhone 12' });
+    await ctx.newJobStatus({ assetId: added.id });
+    expect(await repository.files(deny, [added.id])).toEqual([]);
+    const { asset: camera } = await newAsset({ ownerId });
+    await ctx.newExif({ assetId: camera.id, make: 'Sample', model: 'SC-1' });
+    expect(await repository.files(deny, [camera.id])).toHaveLength(1);
+
+    // (nor is "has no location" known of it before then)
+    const allow = await save({
+      ...deny,
+      filter: { mode: 'allow', match: 'any', rules: [{ field: 'kind', value: 'noLocation' }] },
+    });
+    assert.isDefined(allow);
+    const { asset: later } = await ctx.newAsset({ ownerId });
+    expect(await repository.files(allow, [later.id])).toEqual([]);
+    await ctx.newExif({ assetId: later.id, latitude: 10, longitude: 20 });
+    await ctx.newJobStatus({ assetId: later.id });
+    expect(await repository.files(allow, [later.id])).toEqual([]);
+    expect(await repository.files(allow, [camera.id])).toHaveLength(1);
+  });
+
+  it('names the edited rendition of an asset that has been edited', async () => {
+    const { ctx, repository, profile, save, photo } = await setup();
+    const open = await save({ ...profile, auto: true });
+    assert.isDefined(open);
+    await ctx.newAssetFile({ assetId: photo.id, type: AssetFileType.FullSize, path: 'full.jpg' });
+    await ctx.newAssetFile({ assetId: photo.id, type: AssetFileType.FullSize, path: 'edited.jpg', isEdited: true });
+    expect(await repository.files(open, [photo.id])).toMatchObject([{ edited: false, rendition: null }]);
+    await db.updateTable('asset').set({ isEdited: true }).where('id', '=', photo.id).execute();
+    expect(await repository.files(open, [photo.id])).toMatchObject([
+      { edited: true, rendition: 'edited.jpg', original: photo.originalPath },
+    ]);
+    await db.deleteFrom('asset_file').where('assetId', '=', photo.id).where('isEdited', '=', true).execute();
+    expect(await repository.files(open, [photo.id])).toMatchObject([{ edited: true, rendition: null }]);
   });
 
   it('never interprets a blocked album as an allowed album when changing modes', async () => {

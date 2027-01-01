@@ -1,4 +1,5 @@
 import { ConflictException, ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { hashSync } from 'bcrypt';
 import { randomUUID } from 'node:crypto';
 import { viewerSaveSchema } from 'src/n5/viewer/viewer.dto.js';
 import { Me, N5ViewerRepository } from 'src/n5/viewer/viewer.repository.js';
@@ -12,9 +13,11 @@ describe(N5ViewerService.name, () => {
   const session = vi.fn(),
     files = vi.fn(),
     items = vi.fn(),
+    credentials = vi.fn(),
+    startSession = vi.fn(),
     createZipStream = vi.fn();
   const sut = new N5ViewerService(
-    { session, files, items } as unknown as N5ViewerRepository,
+    { session, files, items, credentials, startSession } as unknown as N5ViewerRepository,
     new CryptoRepository(),
     { createZipStream } as unknown as StorageRepository,
     { setContext: vi.fn() } as unknown as LoggingRepository,
@@ -81,6 +84,45 @@ describe(N5ViewerService.name, () => {
     });
     await expect(sut.archive(token, version, { ids: [id] })).rejects.toThrow(ForbiddenException);
     expect(createZipStream).not.toHaveBeenCalled();
+  });
+  it('hands out the edited rendition of an edited asset, never the file from before the edit', async () => {
+    session.mockResolvedValue({ ...me, flags: { ...me.flags, downloadOriginal: true, downloadArchive: true } });
+    const edited = { ...file, video: false, original: '/example/asset.heic', edited: true };
+    files.mockResolvedValue([{ ...edited, rendition: '/example/edited.jpg' }]);
+    await expect(sut.file(token, version, { id, kind: 'original' })).resolves.toMatchObject({
+      path: '/example/edited.jpg',
+      download: `Amber-${id}.jpg`,
+    });
+    const addFile = vi.fn();
+    createZipStream.mockReturnValue({ addFile, finalize: vi.fn().mockResolvedValue(void 0), stream: {} });
+    await sut.archive(token, version, { ids: [id] });
+    expect(addFile.mock.calls).toEqual([['/example/edited.jpg', `Amber-${id}.jpg`]]);
+
+    // (its edited rendition is not made yet, or it is a video: there is nothing that may be handed out)
+    createZipStream.mockClear();
+    files.mockResolvedValue([{ ...edited, video: true, rendition: null }]);
+    await expect(sut.file(token, version, { id, kind: 'original' })).rejects.toThrow(NotFoundException);
+    await expect(sut.file(token, version, { id, kind: 'video' })).rejects.toThrow(NotFoundException);
+    await expect(sut.archive(token, version, { ids: [id] })).rejects.toThrow(NotFoundException);
+    expect(createZipStream).not.toHaveBeenCalled();
+  });
+  it('keeps counting the sign-in attempts of an address after one of them succeeded', async () => {
+    const password = 'not a real secret';
+    const passwordHash = hashSync(password, 4);
+    credentials.mockImplementation((login: string) =>
+      Promise.resolve(login === 'mine' ? { id: me.id, passwordHash, revision: me.revision } : undefined),
+    );
+    startSession.mockResolvedValue(true);
+    const attempt = (login: string) => sut.login({ login, password }, '203.0.113.7');
+    for (let i = 0; i < 5; i++) {
+      await expect(attempt('theirs')).rejects.toThrow(UnauthorizedException);
+    }
+    await expect(attempt('mine')).resolves.toMatchObject({ account: { id: me.id } });
+    for (let i = 0; i < 4; i++) {
+      await expect(attempt('theirs')).rejects.toThrow(UnauthorizedException);
+    }
+    await expect(attempt('theirs')).rejects.toMatchObject({ status: 429 });
+    await expect(attempt('mine')).rejects.toMatchObject({ status: 429 });
   });
   it('rejects an entire archive if one item is no longer visible', async () => {
     session.mockResolvedValue({ ...me, flags: { ...me.flags, downloadOriginal: true, downloadArchive: true } });

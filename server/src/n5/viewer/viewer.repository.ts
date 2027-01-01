@@ -56,6 +56,9 @@ export type MediaFile = {
   preview: string | null;
   encoded: string | null;
   original: string;
+  // edited since it was added, and the full-size file with the edits applied (none until that is made)
+  edited: boolean;
+  rendition: string | null;
 };
 
 const accountAlbums = sql`CASE WHEN filter->>'mode'='deny' THEN denied_albums ELSE albums END`;
@@ -70,6 +73,12 @@ const eligible = sql`
   AND (a.type = 'IMAGE' OR (a.type = 'VIDEO' AND NOT EXISTS (
     SELECT 1 FROM asset still WHERE still."livePhotoVideoId" = a.id
   )))`;
+
+// A file that was only just added is not judged by a rule: its camera, place and date are not read yet, and a rule
+// that keeps photos back by those would let it through until they are.
+const described = sql`EXISTS (
+    SELECT 1 FROM asset_job_status js WHERE js."assetId" = a.id AND js."metadataExtractedAt" IS NOT NULL
+  )`;
 
 const approvedAlbums = (owner: RawBuilder<unknown>) => sql`
   FROM album b JOIN album_user au ON au."albumId" = b.id AND au."userId" = ${owner} AND au.role = 'owner'
@@ -113,7 +122,7 @@ const scope = (policy: RawBuilder<unknown>, filter: ViewerFilter, ids?: string[]
   pool AS (
     SELECT a.id, a."updateId" AS version, e."updateId" AS exif_version, ${blocked} AS blocked
     FROM policy p JOIN asset a ON a."ownerId"=p.owner_id LEFT JOIN asset_exif e ON e."assetId"=a.id
-    WHERE ${eligible} ${exact} AND (${deny ? sql`true` : matching})
+    WHERE ${eligible} ${exact} AND ${described} AND (${deny ? sql`true` : matching})
   ),
   candidates AS (
     SELECT a.id, a."updateId" AS version, b.id AS album_id, m."updateId" AS membership,
@@ -446,10 +455,11 @@ export class N5ViewerRepository {
   async files(me: Access, ids: string[]) {
     const { rows } = await sql<MediaFile>`
       WITH ${scope(live(me), me.filter, ids)}
-      SELECT a.id,a.type='VIDEO' AS video, a."originalPath" AS original,
+      SELECT a.id,a.type='VIDEO' AS video, a."originalPath" AS original, a."isEdited" AS edited,
         max(f.path) FILTER (WHERE f.type='thumbnail') AS thumb,
         max(f.path) FILTER (WHERE f.type='preview') AS preview,
-        max(f.path) FILTER (WHERE f.type='encoded_video') AS encoded
+        max(f.path) FILTER (WHERE f.type='encoded_video') AS encoded,
+        max(f.path) FILTER (WHERE f.type='fullsize' AND f."isEdited") AS rendition
       FROM grouped g JOIN asset a ON a.id=g.id
       LEFT JOIN asset_file f ON f."assetId"=a.id AND f."isEdited"=a."isEdited" AND f.path<>a."originalPath"
       WHERE g.granted
