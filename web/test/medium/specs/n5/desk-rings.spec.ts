@@ -354,6 +354,11 @@ test('screensavers mix independent pans and zooms, pause together and keep the r
   await expect(still).toBeVisible();
   await expect(still).toHaveCSS('animation-name', 'none');
   await expect(still).toHaveCSS('transform', 'none');
+  const marker = saver.locator('.leader img');
+  const position = () => marker.evaluate((image: HTMLElement) => image.style.translate);
+  await expect.poll(position).not.toBe('');
+  const initial = await position();
+  await expect.poll(position).not.toBe(initial);
   const directions = () =>
     saver
       .locator('.corner .photo img[data-n5-saver-motion]')

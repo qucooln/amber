@@ -46,7 +46,8 @@
   const visible = $derived(
     albums.length > bounds.capacity ? visibleAlbums(albums, bounds.capacity, selected.year) : albums,
   );
-  const scene = $derived(width && height && visible.length > 0 ? ringScene(bounds, visible) : undefined);
+  const phases = new Map<number, number>();
+  const scene = $derived(width && height && visible.length > 0 ? ringScene(bounds, visible, phases) : undefined);
   const monthFormat = $derived(new Intl.DateTimeFormat(amberLocale($locale), { month: 'short' }));
   const months = $derived(Array.from({ length: 12 }, (_, month) => monthFormat.format(new Date(2000, month, 1))));
   const label = (photo: SaverPhoto) => [photo.city, photo.country, photo.date, photo.time].filter(Boolean).join(' ');
@@ -60,6 +61,7 @@
   let sameYear = $state(false);
   let hover = $state<'ring' | number>();
   let leader = $state.raw<ReturnType<typeof ringLeader>>();
+  let marker = $state<HTMLImageElement>();
   let glance = $state.raw<SaverPhoto>();
   let detailedGlance = $state.raw<SaverPhoto>();
   let glanceDelay: ReturnType<typeof setTimeout>;
@@ -132,6 +134,11 @@
   }
 
   const ringTiles = new Map<string, RingTile>();
+  function followSelection() {
+    if (!marker || !leader) return;
+    const { x, y } = leader.offset();
+    marker.style.translate = `${x}px ${y}px`;
+  }
   function drawRings(canvas: HTMLCanvasElement) {
     if (!scene) return;
     const painter = paintRings(
@@ -140,10 +147,11 @@
       devicePixelRatio.current ?? 1,
       untrack(() => active.year),
       ringTiles,
+      followSelection,
     );
     if (!painter) return;
     $effect(() => {
-      painter.playback(active.year, leader?.photo.year, paused || reduced);
+      painter.playback(active.year, hover === undefined ? undefined : leader?.photo.year, paused || reduced);
     });
     return painter.destroy;
   }
@@ -319,7 +327,7 @@
         onpointermove={point}
         onpointerleave={release}
       >
-        <span class="tracks" style:clip-path={scene.clip}>
+        <span class="tracks">
           <canvas
             style:inset={scene.disk - scene.outer + 'px'}
             style:width={scene.outer * 2 + 'px'}
@@ -333,6 +341,7 @@
           text-anchor="middle"
           dominant-baseline="central"
         >
+          <polygon points={scene.yearGap} fill="var(--paper)" />
           {#each scene.ticks as tick (tick)}
             <line
               x1={tick.x1}
@@ -410,6 +419,7 @@
     {#if leader}
       <div class="leader" aria-hidden="true" transition:fade={{ duration: reduced ? 0 : 360 }}>
         <img
+          bind:this={marker}
           alt=""
           src={leader.photo.src}
           style:width={leader.size + 'px'}
@@ -465,8 +475,7 @@
   }
   .wall,
   .corner,
-  .hero,
-  .disk {
+  .hero {
     overflow: hidden;
     isolation: isolate;
   }
@@ -566,6 +575,7 @@
     touch-action: manipulation;
   }
   .rings {
+    overflow: visible;
     border-radius: 50%;
   }
   .tracks,

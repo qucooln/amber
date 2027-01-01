@@ -1,4 +1,12 @@
-import { albumsByYear, hitRing, paintRings, ringBounds, ringScene, wallBoxes } from '#lib/n5/lens/saver-rings.ts';
+import {
+  albumsByYear,
+  hitRing,
+  paintRings,
+  ringBounds,
+  ringLeader,
+  ringScene,
+  wallBoxes,
+} from '#lib/n5/lens/saver-rings.ts';
 import type { SaverPhoto } from '#lib/n5/lens/saver-types.ts';
 import { sharpenStrip } from '#lib/n5/lens/thumbs.ts';
 import { expect, it, vi } from 'vitest';
@@ -63,6 +71,8 @@ it('fills every ring cell with a real thumbnail and keeps it sharp through cache
     await new Promise(requestAnimationFrame);
     expect(missing()).toBe(0);
     const [held, moving] = scene.rows;
+    const index = Math.floor(moving.cells.length / 2);
+    const marker = ringLeader(scene, moving.cells[index], undefined, index)!;
     player.playback(held.year, held.year, false);
     await expect.poll(() => moving.angle).toBeLessThan(0);
     expect(held.angle).toBe(0);
@@ -70,7 +80,14 @@ it('fills every ring cell with a real thumbnail and keeps it sharp through cache
     const before = moving.angle;
     await new Promise(requestAnimationFrame);
     expect(moving.angle).toBe(before);
-    const index = Math.floor(moving.cells.length / 2);
+    const offset = marker.offset();
+    expect(offset.x).not.toBe(0);
+    const next = ringScene(ringBounds(1080, 720), albumsByYear(photos.slice(1)), scene.phases);
+    expect(next.rows[1].angle).toBe(before);
+    expect(next.rows[0].angle).toBe(0);
+    expect(hitRing(scene, marker.x + offset.x - scene.width / 2, marker.y + offset.y - scene.height / 2)?.index).toBe(
+      index,
+    );
     const angle = before + (2 * Math.PI * (index + 0.5)) / moving.cells.length;
     const hit = hitRing(scene, -moving.radius * Math.sin(angle), moving.radius * Math.cos(angle));
     expect(hit?.index).toBe(index);

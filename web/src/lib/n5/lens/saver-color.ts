@@ -29,7 +29,7 @@ function acquire(canvas: HTMLCanvasElement, cube: Cube, primary: boolean) {
     return existing;
   }
   const surface = share ? document.createElement('canvas') : canvas;
-  const renderer = createLutRenderer(surface);
+  const renderer = createLutRenderer(surface, { failIfMajorPerformanceCaveat: true });
   if (!renderer) return;
   try {
     renderer.setLut(cube);
@@ -83,6 +83,10 @@ export function paintSaverVideo(
   let lastCost = 0;
   let lastDraw = -Infinity;
   let stopped = false;
+  let worker: Worker | undefined;
+  let processing = false;
+  let canTransfer = typeof VideoFrame !== 'undefined' && typeof OffscreenCanvas !== 'undefined';
+  const capture = stage ? null : document.createElement('canvas').getContext('2d', { willReadFrequently: true });
   const resize = new ResizeObserver(([entry]) => {
     width = entry.contentRect.width;
     height = entry.contentRect.height;
@@ -103,12 +107,43 @@ export function paintSaverVideo(
     ready(false);
   }
 
+  function presented() {
+    if (first) {
+      first = false;
+      ready(true);
+    }
+  }
+
+  function stopWorker() {
+    worker?.terminate();
+    worker = undefined;
+    processing = false;
+  }
+
+  if (capture && ctx) {
+    try {
+      worker = new Worker(new URL('../color/saver-lut.worker.ts', import.meta.url), { type: 'module' });
+      worker.addEventListener('message', ({ data }: MessageEvent<ImageData>) => {
+        if (stopped || !worker) return;
+        processing = false;
+        ctx.putImageData(data, 0, 0);
+        presented();
+      });
+      worker.addEventListener('error', stopWorker);
+      worker.addEventListener('messageerror', stopWorker);
+      worker.postMessage(cube);
+    } catch {
+      stopWorker();
+    }
+  }
+
   function draw(now: number) {
     handle = undefined;
     if (stopped) return;
     if (
       video.readyState >= 2 &&
       video.videoWidth &&
+      !processing &&
       (callbacks || lastTime !== video.currentTime) &&
       (stage || now - lastDraw >= lastCost * (primary ? 2 : 6))
     ) {
@@ -129,17 +164,37 @@ export function paintSaverVideo(
           ctx?.drawImage(output, 0, 0, w, h, 0, 0, w, h);
         } else if (ctx) {
           const start = performance.now();
-          drawSoftwareLut(ctx, video, cube);
+          if (worker && canTransfer) {
+            let frame: VideoFrame | undefined;
+            try {
+              frame = new VideoFrame(video);
+              worker.postMessage({ frame, width: w, height: h }, [frame]);
+              processing = true;
+            } catch {
+              frame?.close();
+              canTransfer = false;
+            }
+          }
+          if (worker && capture && !processing) {
+            if (capture.canvas.width !== w) capture.canvas.width = w;
+            if (capture.canvas.height !== h) capture.canvas.height = h;
+            capture.drawImage(video, 0, 0, w, h);
+            const image = capture.getImageData(0, 0, w, h);
+            try {
+              worker.postMessage(image, [image.data.buffer]);
+              processing = true;
+            } catch {
+              stopWorker();
+            }
+          }
+          if (!processing) drawSoftwareLut(ctx, video, cube);
           lastCost = performance.now() - start;
         }
       } catch {
         failed();
         return;
       }
-      if (first) {
-        first = false;
-        ready(true);
-      }
+      if (!processing) presented();
     }
     if (!video.paused) handle = callbacks ? video.requestVideoFrameCallback(draw) : requestAnimationFrame(draw);
   }
@@ -152,6 +207,7 @@ export function paintSaverVideo(
   resume();
   return () => {
     stopped = true;
+    stopWorker();
     resize.disconnect();
     video.removeEventListener('playing', resume);
     video.removeEventListener('pause', cancel);

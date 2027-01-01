@@ -22,7 +22,11 @@ export function drawSoftwareLut(ctx: CanvasRenderingContext2D, video: HTMLVideoE
   if (!width || !height || video.readyState < 2 || !video.videoWidth) return;
   ctx.drawImage(video, 0, 0, width, height);
   const image = ctx.getImageData(0, 0, width, height);
-  const pixels = image.data;
+  applySoftwareLut(image.data, cube);
+  ctx.putImageData(image, 0, 0);
+}
+
+export function applySoftwareLut(pixels: Uint8ClampedArray, cube: Cube) {
   const { base, weight, lut } = tables.get(cube) ?? prepare(cube);
   const row = cube.size * 4;
   const plane = row * cube.size;
@@ -44,5 +48,4 @@ export function drawSoftwareLut(ctx: CanvasRenderingContext2D, video: HTMLVideoE
       pixels[i + c] = mix(low, high, z);
     }
   }
-  ctx.putImageData(image, 0, 0);
 }

@@ -44,8 +44,11 @@ const compile = (gl: WebGL2RenderingContext, type: number, source: string) => {
   return shader;
 };
 
-export const createLutRenderer = (canvas: HTMLCanvasElement): LutRenderer | null => {
-  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false });
+export const createLutRenderer = (
+  canvas: HTMLCanvasElement,
+  { failIfMajorPerformanceCaveat = false } = {},
+): LutRenderer | null => {
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, failIfMajorPerformanceCaveat });
   if (!gl) {
     return null;
   }

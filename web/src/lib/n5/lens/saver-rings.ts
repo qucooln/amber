@@ -138,14 +138,14 @@ export function visibleAlbums(albums: Album[], capacity: number, year: number) {
   return albums.slice(first, first + capacity);
 }
 
-export function ringScene(bounds: ReturnType<typeof ringBounds>, albums: Album[]) {
+export function ringScene(bounds: ReturnType<typeof ringBounds>, albums: Album[], phases = new Map<number, number>()) {
   const { disk, outer } = bounds;
   const pitch = Math.max(5, Math.min((outer * 0.334) / albums.length, clamp(outer * 0.065, 12, 29)));
   const inner = outer - pitch * albums.length;
   const center = inner - clamp(pitch * 0.48, 4, 9);
   const gap = clamp(pitch * 0.76, 7, 13);
   const limit = gap + 0.05 * disk;
-  const clip = `polygon(0 0,100% 0,100% 100%,${disk + limit}px 100%,${disk + gap}px 50%,${disk - gap}px 50%,${disk - limit}px 100%,0 100%)`;
+  const yearGap = `${disk - gap},${disk} ${disk + gap},${disk} ${disk + limit},${2 * disk} ${disk - limit},${2 * disk}`;
   const cut = (r: number) => Math.asin(Math.min(1, gap / r + 0.05));
   const span = turn - 2 * cut(outer);
   const ticks = Array.from({ length: 61 }, (_, i) => {
@@ -186,7 +186,7 @@ export function ringScene(bounds: ReturnType<typeof ringBounds>, albums: Album[]
       period,
       direction,
       single: photos.length === 1,
-      angle: 0,
+      angle: phases.get(year) ?? 0,
     };
   });
   return {
@@ -195,7 +195,8 @@ export function ringScene(bounds: ReturnType<typeof ringBounds>, albums: Album[]
     inner,
     center,
     gap,
-    clip,
+    yearGap,
+    phases,
     ticks,
     months,
     rows,
@@ -281,10 +282,11 @@ function prepareRow(row: Row, pitch: number, scale: number, schedule: () => void
 
 export function paintRings(
   canvas: HTMLCanvasElement,
-  { rows, pitch, outer }: Layout,
+  { rows, pitch, outer, phases }: Layout,
   pixelRatio: number,
   activeYear?: number,
   session?: Map<string, RingTile>,
+  afterDraw?: () => void,
 ) {
   const context = canvas.getContext('2d');
   if (!context) return;
@@ -308,7 +310,7 @@ export function paintRings(
   const draw = (now: number) => {
     frame = 0;
     if (!ready) return;
-    const delta = Math.min(50, now - (previous ?? now));
+    const delta = Math.min(100, now - (previous ?? now));
     previous = now;
     if (dirty && now - lastUpdate >= 65) {
       dirty = false;
@@ -324,6 +326,7 @@ export function paintRings(
       const target = activeYear === row.year ? 1 : 0.74;
       if (!paused && !row.single && still !== row.year) {
         row.angle = (row.angle + (delta * row.direction * turn) / row.period) % turn;
+        phases.set(row.year, row.angle);
         moving = true;
       }
       if (opacity[i] !== target) {
@@ -333,6 +336,7 @@ export function paintRings(
       }
       painter.draw(context, center, opacity[i]);
     }
+    afterDraw?.();
     if (moving || dirty) frame = requestAnimationFrame(draw);
     else previous = undefined;
   };
@@ -423,5 +427,9 @@ export function ringLeader(layout: Layout, photo: SaverPhoto, box?: Box, index?:
   const x = width / 2 + row.radius * u,
     y = height / 2 + row.radius * v;
   const size = clamp(pitch * 2.45, 20, disk - outer + 2);
-  return { photo, index, x, y, size };
+  const offset = () => {
+    const at = angle + (row.angle - spin);
+    return { x: row.radius * (-Math.sin(at) - u), y: row.radius * (Math.cos(at) - v) };
+  };
+  return { photo, index, x, y, size, offset };
 }
