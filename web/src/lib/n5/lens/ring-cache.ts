@@ -73,6 +73,19 @@ const y = (index: number) => Math.floor(index / columns) * side;
 const width = (count: number) => Math.min(count, columns) * side;
 const height = (count: number) => Math.ceil(count / columns) * side;
 
+export function ringSheet(count: number) {
+  const sheet = canvas(width(count), height(count));
+  const ctx = sheet.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return;
+  let next = 0;
+  return (tile: RingTile): AtlasTile => {
+    const left = x(next);
+    const top = y(next++);
+    drawRingTile(ctx, tile, 0, 0, tile.width, tile.height, left, top, side, side);
+    return { sheet, x: left, y: top, width: side, height: side };
+  };
+}
+
 export function drawRingTile(
   ctx: CanvasRenderingContext2D,
   tile: RingTile | HTMLImageElement,

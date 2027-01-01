@@ -1,4 +1,4 @@
-import { albumsByYear, paintRings, ringBounds, ringScene, wallBoxes } from '#lib/n5/lens/saver-rings.ts';
+import { albumsByYear, hitRing, paintRings, ringBounds, ringScene, wallBoxes } from '#lib/n5/lens/saver-rings.ts';
 import type { SaverPhoto } from '#lib/n5/lens/saver-types.ts';
 import { sharpenStrip } from '#lib/n5/lens/thumbs.ts';
 import { expect, it, vi } from 'vitest';
@@ -33,40 +33,51 @@ it('fills every ring cell with a real thumbnail and keeps it sharp through cache
     this.setAttribute('src', image);
   });
   const scene = ringScene(ringBounds(900, 640), albumsByYear(photos));
-  const tracks = document.createElement('span');
-  for (const _ of scene.rows) {
-    const canvas = document.createElement('canvas');
-    canvas.getContext('2d', { willReadFrequently: true });
-    tracks.append(canvas);
-  }
-  const missing = () =>
-    scene.rows.flatMap(({ canvas, cells, radius, edge }) => {
-      const { data } = canvas!.getContext('2d')!.getImageData(0, 0, edge * 2, edge * 2);
+  const canvas = document.createElement('canvas');
+  const output = canvas.getContext('2d', { willReadFrequently: true })!;
+  const missing = () => {
+    const { data } = output.getImageData(0, 0, canvas.width, canvas.height);
+    return scene.rows.flatMap(({ cells, radius, angle }) => {
       return cells.filter((_, i) => {
-        const angle = (2 * Math.PI * (i + 0.5)) / cells.length;
-        const x = Math.floor(edge - radius * Math.sin(angle));
-        const y = Math.floor(edge + radius * Math.cos(angle));
-        return data[4 * (2 * edge * y + x) + 1] < 250;
+        const at = angle + (2 * Math.PI * (i + 0.5)) / cells.length;
+        const x = Math.floor(scene.outer - radius * Math.sin(at));
+        const y = Math.floor(scene.outer + radius * Math.cos(at));
+        return data[4 * (canvas.width * y + x) + 1] < 210;
       });
     }).length;
+  };
 
-  const stop = paintRings(tracks, scene, 1);
+  const player = paintRings(canvas, scene, 1)!;
+  player.playback(2010, undefined, true);
   try {
     await expect.poll(() => new Set(src.mock.calls.map(([url]) => url)).size, { timeout: 3000 }).toBe(photos.length);
     for (const [index, row] of scene.rows.entries()) {
       expect(src.mock.calls[index][0]).toContain(`/${row.cells[0].id}/`);
     }
     await expect.poll(missing).toBe(0);
-    const cleared = scene.rows[4].canvas!;
-    cleared.getContext('2d')!.reset();
+    output.reset();
     expect(missing()).toBeGreaterThan(0);
-    cleared.dispatchEvent(new Event('contextrestored'));
+    canvas.dispatchEvent(new Event('contextrestored'));
     await expect.poll(missing).toBe(0);
     await sharpenStrip([{ id: 'another-photo', thumbhash: null }], new AbortController().signal);
     await new Promise(requestAnimationFrame);
     expect(missing()).toBe(0);
+    const [held, moving] = scene.rows;
+    player.playback(held.year, held.year, false);
+    await expect.poll(() => moving.angle).toBeLessThan(0);
+    expect(held.angle).toBe(0);
+    player.playback(moving.year, undefined, true);
+    const before = moving.angle;
+    await new Promise(requestAnimationFrame);
+    expect(moving.angle).toBe(before);
+    const index = Math.floor(moving.cells.length / 2);
+    const angle = before + (2 * Math.PI * (index + 0.5)) / moving.cells.length;
+    const hit = hitRing(scene, -moving.radius * Math.sin(angle), moving.radius * Math.cos(angle));
+    expect(hit?.index).toBe(index);
+    player.playback(moving.year, undefined, false);
+    await expect.poll(() => held.angle).toBeGreaterThan(0);
   } finally {
-    stop();
+    player.destroy();
     src.mockRestore();
   }
 });

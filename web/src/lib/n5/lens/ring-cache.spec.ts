@@ -123,6 +123,31 @@ test('repairs only empty slots and keeps black and partially transparent photos'
   expect([...found.keys()]).toEqual(photos.map(({ id }) => id));
 });
 
+it('retains only the current screensaver batch when disk caching is unavailable', async () => {
+  vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+    throw new DOMException('Unavailable');
+  });
+  const image = red.toDataURL();
+  const src = vi.spyOn(HTMLImageElement.prototype, 'src', 'set').mockImplementation(function (this: HTMLImageElement) {
+    this.setAttribute('src', image);
+  });
+  const session = new Map<string, RingTile>();
+  for (let i = 0; i < 6; i++) {
+    const controller = new AbortController();
+    const batch = items.slice(i, i + 64);
+    const loaded = new Map<string, RingTile>();
+    await fillRingTiles('saver', batch, loaded, controller.signal, vi.fn(), session);
+    expect(src).toHaveBeenCalledTimes(64 + i);
+    expect(session.size).toBe(64);
+    expect(new Set([...session.values()].map((tile) => ('sheet' in tile ? tile.sheet : tile))).size).toBe(1);
+    expect(new Set(loaded.keys())).toEqual(new Set(batch.map(({ id }) => id)));
+    controller.abort();
+  }
+  await fillRingTiles('saver', [{ ...items[6], thumbhash: 'changed' }, items[0]], new Map(), signal, vi.fn(), session);
+  expect(src).toHaveBeenCalledTimes(71);
+  expect(session.size).toBe(2);
+});
+
 it('caps atlas size and evicts the oldest view when capacity is reached', async () => {
   const ids = Array.from({ length: 4097 }, (_, i) => ({ id: String(i), thumbhash: 'hash-' + i }));
   const found = vi.fn();

@@ -2,6 +2,7 @@
   import { amberOptions } from '#lib/n5/desk/amber-options.svelte.ts';
   import { amberLocale, n5t } from '#lib/n5/i18n.ts';
   import { placeholder } from '#lib/n5/lens/color.ts';
+  import type { RingTile } from '#lib/n5/lens/ring-cache.ts';
   import { motionChoices, photoMotion } from '#lib/n5/lens/saver-photo-motion.ts';
   import {
     albumsByYear,
@@ -128,6 +129,23 @@
     clearTimeout(glanceDelay);
     leader = ringLeader(scene, photo, source === undefined ? undefined : boxes[source], index);
     if (target === 'ring' && center.id !== photo.id) glanceDelay = setTimeout(() => (glance = photo), 85);
+  }
+
+  const ringTiles = new Map<string, RingTile>();
+  function drawRings(canvas: HTMLCanvasElement) {
+    if (!scene) return;
+    const painter = paintRings(
+      canvas,
+      scene,
+      devicePixelRatio.current ?? 1,
+      untrack(() => active.year),
+      ringTiles,
+    );
+    if (!painter) return;
+    $effect(() => {
+      painter.playback(active.year, leader?.photo.year, paused || reduced);
+    });
+    return painter.destroy;
   }
 
   function hit(event: MouseEvent) {
@@ -301,22 +319,13 @@
         onpointermove={point}
         onpointerleave={release}
       >
-        <span
-          class="tracks"
-          style:clip-path={scene.clip}
-          {@attach (element) => paintRings(element, scene!, devicePixelRatio.current ?? 1)}
-        >
-          {#each scene.rows as row (row)}
-            <canvas
-              class:active={active.year === row.year}
-              class:still={row.single || paused || leader?.photo.year === row.year}
-              style:inset={scene.disk - row.edge + 'px'}
-              style:width={row.edge * 2 + 'px'}
-              style:height={row.edge * 2 + 'px'}
-              style:--period={row.period + 'ms'}
-              style:--rotation={row.direction + 'turn'}
-            ></canvas>
-          {/each}
+        <span class="tracks" style:clip-path={scene.clip}>
+          <canvas
+            style:inset={scene.disk - scene.outer + 'px'}
+            style:width={scene.outer * 2 + 'px'}
+            style:height={scene.outer * 2 + 'px'}
+            {@attach drawRings}
+          ></canvas>
         </span>
         <svg
           viewBox={`0 0 ${scene.disk * 2} ${scene.disk * 2}`}
@@ -565,20 +574,6 @@
   }
   canvas {
     position: absolute;
-    opacity: 0.74;
-    transition: opacity 0.55s ease;
-    animation: turn var(--period) linear infinite;
-  }
-  canvas.active {
-    opacity: 1;
-  }
-  canvas.still {
-    animation-play-state: paused;
-  }
-  @keyframes turn {
-    to {
-      transform: rotate(var(--rotation));
-    }
   }
   text {
     fill: #b1b4b6;

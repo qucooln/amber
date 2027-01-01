@@ -167,7 +167,6 @@ export function ringScene(bounds: ReturnType<typeof ringBounds>, albums: Album[]
     const count = Math.max(Math.min(160, photos.length), Math.round((turn * radius) / (pitch * 1.48)));
     const stride = Math.max(1, photos.length / count);
     const cells = Array.from({ length: count }, (_, j) => photos[(Math.floor(j * stride) + i * 2) % photos.length]);
-    const edge = Math.ceil(radius + pitch / 2);
     const path = [-1, 1]
       .map((sign) => {
         const r = radius + sign * (pitch * 0.392 + 0.56);
@@ -181,14 +180,13 @@ export function ringScene(bounds: ReturnType<typeof ringBounds>, albums: Album[]
     return {
       year,
       radius,
-      edge,
       path,
       first: photos[0],
       cells,
       period,
       direction,
       single: photos.length === 1,
-      canvas: undefined as HTMLCanvasElement | undefined,
+      angle: 0,
     };
   });
   return {
@@ -205,12 +203,8 @@ export function ringScene(bounds: ReturnType<typeof ringBounds>, albums: Album[]
   };
 }
 
-function paintRow(row: Row, pitch: number, scale: number, schedule: () => void, signal: AbortSignal) {
-  const { canvas, edge, radius, cells } = row;
-  const ctx = canvas?.getContext('2d');
-  if (!canvas || !ctx) return;
-  canvas.width = canvas.height = 2 * Math.floor(edge * scale);
-  const ratio = canvas.width / (2 * edge);
+function prepareRow(row: Row, pitch: number, scale: number, schedule: () => void, signal: AbortSignal) {
+  const { radius, cells } = row;
   const inner = radius - pitch * 0.392;
   const outer = radius + pitch * 0.392;
   const step = turn / cells.length;
@@ -222,8 +216,20 @@ function paintRow(row: Row, pitch: number, scale: number, schedule: () => void, 
   sector.arc(0, 0, outer, Math.PI / 2 - half, Math.PI / 2 + half);
   sector.arc(0, 0, inner, Math.PI / 2 + half, Math.PI / 2 - half, true);
   sector.closePath();
+
+  const perArc = Math.max(1, Math.round(Math.sqrt(pitch / radius) / step));
+  const arcCount = Math.ceil(cells.length / perArc);
+  const extent = (step * perArc) / 2;
+  const width = 2 * Math.ceil(outer * Math.sin(extent) * scale) + 4;
+  const height = Math.ceil((outer - inner * Math.cos(extent)) * scale) + 4;
+  const strip = document.createElement('canvas');
+  strip.width = width;
+  strip.height = height * arcCount;
+  const brush = strip.getContext('2d');
+  if (!brush) return;
+  const base = outer * scale + 2 - height;
   const painted: (RingTile | undefined)[] = [];
-  canvas.addEventListener(
+  strip.addEventListener(
     'contextrestored',
     () => {
       painted.length = 0;
@@ -231,54 +237,115 @@ function paintRow(row: Row, pitch: number, scale: number, schedule: () => void, 
     },
     { signal },
   );
-  return (tiles: Map<string, RingTile>) => {
-    if (painted.length === 0) ctx.setTransform(ratio, 0, 0, ratio, canvas.width / 2, canvas.height / 2);
+  signal.addEventListener(
+    'abort',
+    () => {
+      strip.width = 0;
+    },
+    { once: true },
+  );
+  const update = (tiles: Map<string, RingTile>) => {
     for (const [i, photo] of cells.entries()) {
       const image = tiles.get(photo.id) ?? hashThumb(photo.id, photo.thumbhash);
       if (i < painted.length && image === painted[i]) continue;
       painted[i] = image;
+      const arc = Math.floor(i / perArc);
       const angle = (i + 0.5) * step;
-      ctx.save();
-      ctx.rotate(angle);
-      ctx.clip(sector);
-      ctx.translate(0, outer - offset);
-      if (Math.cos(angle) < 0) ctx.rotate(Math.PI);
+      brush.save();
+      brush.setTransform(scale, 0, 0, scale, width / 2, arc * height - base);
+      brush.rotate(angle - (arc + 0.5) * step * perArc);
+      brush.clip(sector);
+      brush.translate(0, outer - offset);
+      if (Math.cos(angle) < 0) brush.rotate(Math.PI);
       if (image) {
-        drawRingTile(ctx, image, 0, image.height / 8, image.width, image.height * 0.75, -w, -h, w * 2, h * 2);
+        drawRingTile(brush, image, 0, image.height / 8, image.width, image.height * 0.75, -w, -h, w * 2, h * 2);
       } else {
-        ctx.fillStyle = averageColor(photo.thumbhash) ?? '#625c56';
-        ctx.fillRect(-w, -h, w * 2, h * 2);
+        brush.fillStyle = averageColor(photo.thumbhash) ?? '#625c56';
+        brush.fillRect(-w, -h, w * 2, h * 2);
       }
-      ctx.restore();
+      brush.restore();
     }
   };
+  function draw(ctx: CanvasRenderingContext2D, center: number, opacity: number) {
+    ctx.globalAlpha = opacity;
+    for (let arc = 0; arc < arcCount; arc++) {
+      const angle = row.angle + (arc + 0.5) * step * perArc;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      ctx.setTransform(cos, sin, -sin, cos, center, center);
+      ctx.drawImage(strip, 0, arc * height, width, height, -width / 2, base, width, height);
+    }
+  }
+  return { row, update, draw };
 }
 
-export function paintRings(tracks: HTMLSpanElement, { rows, pitch, outer }: Layout, pixelRatio: number) {
-  const canvases = tracks.querySelectorAll('canvas');
-  for (const [index, row] of rows.entries()) row.canvas = canvases[index];
-  const pixels = rows.reduce((sum, row) => sum + 4 * row.edge ** 2, 0);
-  const scale = Math.min(pixelRatio, 2, 1536 / outer, Math.sqrt(32_000_000 / pixels));
+export function paintRings(
+  canvas: HTMLCanvasElement,
+  { rows, pitch, outer }: Layout,
+  pixelRatio: number,
+  activeYear?: number,
+  session?: Map<string, RingTile>,
+) {
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  const center = Math.ceil(outer * Math.min(pixelRatio, 2, 1536 / outer));
+  if (canvas.width !== center * 2 || canvas.height !== center * 2) canvas.width = canvas.height = center * 2;
+  const controller = new AbortController();
   const tiles = new Map<string, RingTile>();
   let frame = 0;
-  const draw = () => {
-    frame = 0;
-    for (const paint of painters) paint?.(tiles);
-  };
+  let dirty = false;
+  let ready = false;
+  let paused = false;
+  let still: number | undefined;
+  let previous: number | undefined;
+  let lastUpdate = -Infinity;
   const schedule = () => {
+    dirty = true;
     frame ||= requestAnimationFrame(draw);
   };
-  let ready = false;
-  const fallback = setTimeout(() => {
+  const painters = rows.map((row) => prepareRow(row, pitch, center / outer, schedule, controller.signal));
+  const opacity = rows.map((row) => (row.year === activeYear ? 1 : 0.74));
+  const draw = (now: number) => {
+    frame = 0;
+    if (!ready) return;
+    const delta = Math.min(50, now - (previous ?? now));
+    previous = now;
+    if (dirty && now - lastUpdate >= 65) {
+      dirty = false;
+      lastUpdate = now;
+      for (const painter of painters) painter?.update(tiles);
+    }
+    context.resetTransform();
+    context.clearRect(0, 0, center * 2, center * 2);
+    let moving = false;
+    for (const [i, painter] of painters.entries()) {
+      if (!painter) continue;
+      const { row } = painter;
+      const target = activeYear === row.year ? 1 : 0.74;
+      if (!paused && !row.single && still !== row.year) {
+        row.angle = (row.angle + (delta * row.direction * turn) / row.period) % turn;
+        moving = true;
+      }
+      if (opacity[i] !== target) {
+        const step = paused ? 1 : (delta * 0.26) / 550;
+        opacity[i] += clamp(target - opacity[i], -step, step);
+        moving ||= opacity[i] !== target;
+      }
+      painter.draw(context, center, opacity[i]);
+    }
+    if (moving || dirty) frame = requestAnimationFrame(draw);
+    else previous = undefined;
+  };
+  canvas.addEventListener('contextrestored', schedule, { signal: controller.signal });
+  const show = () => {
     ready = true;
     schedule();
-  }, 150);
+  };
+  const fallback = setTimeout(show, 150);
   const detach = onThumb(() => {
     if (ready) schedule();
   });
-  const controller = new AbortController();
-  const painters = rows.map((row) => paintRow(row, pitch, scale, schedule, controller.signal));
-  const active = rows.find((row) => row.canvas?.classList.contains('active'));
+  const active = rows.find((row) => row.year === activeYear);
   const order = active ? [active, ...rows.filter((row) => row !== active)] : rows;
   const interleaved: SaverPhoto[] = [];
   const longest = Math.max(...rows.map((row) => row.cells.length));
@@ -287,25 +354,32 @@ export function paintRings(tracks: HTMLSpanElement, { rows, pitch, outer }: Layo
       if (i < row.cells.length) interleaved.push(row.cells[i]);
     }
   }
-  void fillRingTiles('saver', interleaved, tiles, controller.signal, () => {
-    clearTimeout(fallback);
-    ready = true;
-    schedule();
-  });
-  return () => {
-    clearTimeout(fallback);
-    controller.abort();
-    cancelAnimationFrame(frame);
-    detach();
+  void fillRingTiles(
+    'saver',
+    interleaved,
+    tiles,
+    controller.signal,
+    () => {
+      clearTimeout(fallback);
+      show();
+    },
+    session,
+  );
+  return {
+    playback(year: number, frozen: number | undefined, stopped: boolean) {
+      activeYear = year;
+      still = frozen;
+      paused = stopped;
+      if (ready) frame ||= requestAnimationFrame(draw);
+    },
+    destroy() {
+      clearTimeout(fallback);
+      controller.abort();
+      cancelAnimationFrame(frame);
+      detach();
+      tiles.clear();
+    },
   };
-}
-
-function phase({ canvas }: Row) {
-  if (!canvas) return 0;
-  const transform = getComputedStyle(canvas).transform;
-  if (transform === 'none') return 0;
-  const matrix = new DOMMatrixReadOnly(transform);
-  return Math.atan2(matrix.b, matrix.a);
 }
 
 export function hitRing(layout: Layout, dx: number, dy: number) {
@@ -316,7 +390,7 @@ export function hitRing(layout: Layout, dx: number, dy: number) {
   if (dy > 0 && Math.abs(dx) < gap + 0.05 * dy) {
     return { photo: row.first, index: undefined };
   }
-  const angle = wrap(Math.atan2(-dx, dy) - phase(row));
+  const angle = wrap(Math.atan2(-dx, dy) - row.angle);
   const index = Math.floor((angle / turn) * row.cells.length);
   return { photo: row.cells[index], index };
 }
@@ -328,7 +402,7 @@ export function ringLeader(layout: Layout, photo: SaverPhoto, box?: Box, index?:
   const goal = box
     ? wrap(Math.atan2(width / 2 - box.left - box.width / 2, box.top + box.height / 2 - height / 2))
     : (turn * (Number(photo.date.slice(5, 7)) - 0.5)) / 12;
-  const spin = phase(row);
+  const spin = row.angle;
   const cellAngle = (i: number) => wrap((turn * (i + 0.5)) / row.cells.length + spin);
   if (index === undefined) {
     let best = Infinity;

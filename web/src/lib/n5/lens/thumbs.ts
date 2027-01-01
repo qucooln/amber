@@ -1,6 +1,6 @@
 import { authManager } from '#lib/managers/auth-manager.svelte.ts';
 import { eventManager } from '#lib/managers/event-manager.svelte.ts';
-import { clearRingCache, readRingCache, writeRingCache, type RingTile } from '#lib/n5/lens/ring-cache.ts';
+import { clearRingCache, readRingCache, ringSheet, writeRingCache, type RingTile } from '#lib/n5/lens/ring-cache.ts';
 import { getAssetMediaUrl } from '#lib/utils.ts';
 import { AssetMediaSize } from '@immich/sdk';
 import { thumbHashToRGBA } from 'thumbhash';
@@ -231,6 +231,12 @@ function cachedCrop({ id, thumbhash }: RingThumb) {
   return squares.get(key) ?? fine.get(key);
 }
 
+function releasePlaceholder({ id, thumbhash }: RingThumb) {
+  const key = cacheKey(id, thumbhash);
+  queued.delete(key);
+  hashed.delete(key);
+}
+
 function remember({ id, thumbhash }: RingThumb, tile: HTMLCanvasElement) {
   const key = cacheKey(id, thumbhash);
   if (squares.has(key) || fine.has(key)) return;
@@ -272,6 +278,7 @@ export async function sharpenStrip(
   signal: AbortSignal,
   onTile?: (id: string, tile: HTMLCanvasElement) => void,
   concurrency = 1,
+  view: 'saver' | 'browse' = 'browse',
 ) {
   if (signal.aborted) return;
   const missing: RingThumb[] = [];
@@ -293,7 +300,7 @@ export async function sharpenStrip(
         if (index < initial) missing.push(photo);
         continue;
       }
-      remember(photo, tile);
+      if (view === 'browse') remember(photo, tile);
       if (onTile) onTile(photo.id, tile);
       else for (const listener of listeners) listener();
     }
@@ -307,25 +314,41 @@ export async function fillRingTiles(
   tiles: Map<string, RingTile>,
   signal: AbortSignal,
   schedule: () => void,
+  session?: Map<string, RingTile>,
 ) {
   if (signal.aborted) return;
   const version = generation;
   const user = authManager.authenticated ? authManager.user.id : undefined;
   const byId = new Map(rows.map((item) => [item.id, item]));
   const items = [...byId.values()];
+  const pack = view === 'saver' && items.length > 0 ? ringSheet(items.length) : undefined;
+  const previous = session && new Map(session);
+  session?.clear();
+  if (view === 'saver') {
+    signal.addEventListener(
+      'abort',
+      () => {
+        for (const photo of items) releasePlaceholder(photo);
+      },
+      { once: true },
+    );
+  }
+  const accept = (id: string, tile: RingTile) => {
+    const photo = byId.get(id)!;
+    releasePlaceholder(photo);
+    const crop = pack?.(tile) ?? tile;
+    tiles.set(id, crop);
+    if (pack) session?.set(cacheKey(id, photo.thumbhash), crop);
+  };
   const missing = items.filter((photo) => {
     if (tiles.has(photo.id)) return false;
-    const tile = cachedCrop(photo);
-    if (tile) tiles.set(photo.id, tile);
+    const tile = previous?.get(cacheKey(photo.id, photo.thumbhash)) ?? cachedCrop(photo);
+    if (tile) accept(photo.id, tile);
     return !tile;
   });
+  previous?.clear();
   if (user && missing.some((photo) => photo.thumbhash)) {
-    await readRingCache(user, view, missing, signal, (id, tile) => {
-      const key = cacheKey(id, byId.get(id)!.thumbhash);
-      queued.delete(key);
-      hashed.delete(key);
-      tiles.set(id, tile);
-    });
+    await readRingCache(user, view, missing, signal, accept);
   }
   if (signal.aborted || version !== generation) return;
   schedule();
@@ -340,10 +363,11 @@ export async function fillRingTiles(
     pending,
     signal,
     (id, tile) => {
-      tiles.set(id, tile);
+      accept(id, tile);
       schedule();
     },
     view === 'saver' ? 4 : 3,
+    view,
   );
   if (user && !signal.aborted && version === generation && tiles.size > restored) {
     await writeRingCache(user, view, items, tiles, signal);
