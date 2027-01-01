@@ -1,7 +1,6 @@
 <script lang="ts">
   import AuthPageLayout from '#lib/components/layouts/AuthPageLayout.svelte';
   import { eventManager } from '#lib/managers/event-manager.svelte.ts';
-  import { n5t } from '#lib/n5/i18n.ts';
   import { loginMutation } from '#lib/queries/auth.query.ts';
   import { MutationCancelledError, createMutation, createPreloadedQuery } from '#lib/queries/client.ts';
   import { getPublicConfigQuery } from '#lib/queries/config-public.query.ts';
@@ -19,6 +18,7 @@
   import { t } from 'svelte-i18n';
   import { goto } from '$app/navigation';
   import type { PageData } from './$types';
+  import LoginMethods from './LoginMethods.svelte';
 
   interface Props {
     data: PageData;
@@ -151,6 +151,7 @@
 
 <AuthPageLayout title={data.meta.title}>
   <Stack gap={4}>
+    <LoginMethods />
     {#if publicConfig.server.loginPageMessage}
       <Alert color="primary" class="mb-6">
         <!-- eslint-disable-next-line svelte/no-at-html-tags -->
@@ -220,12 +221,5 @@
     {#if !publicConfig.passwordLogin.enabled && !passkeyEnabled && !publicConfig.oauth.enabled}
       <Alert color="warning" title={$t('login_has_been_disabled')} />
     {/if}
-    <a
-      data-sveltekit-reload
-      href={Route.viewerGallery()}
-      class="mt-2 text-center text-sm font-medium underline-offset-4 hover:underline"
-    >
-      {$n5t('n5_gallery_login')}
-    </a>
   </Stack>
 </AuthPageLayout>

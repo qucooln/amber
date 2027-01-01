@@ -37,6 +37,13 @@ describe(N5ViewerService.name, () => {
   it('rejects a non-admin attempting to manage grants', async () => {
     await expect(sut.list(factory.auth({ user: { isAdmin: false } }))).rejects.toThrow(ForbiddenException);
   });
+  it('keeps administrator filters out of the signed-in account response', async () => {
+    session.mockResolvedValue({
+      ...me,
+      filter: { mode: 'deny', match: 'any', rules: [{ field: 'filename', value: 'private' }] },
+    });
+    await expect(sut.me(token)).resolves.toStrictEqual(me);
+  });
   it('rejects missing, revoked and stale sessions before requesting media', async () => {
     await expect(sut.file(undefined, version, { id, kind: 'preview' })).rejects.toThrow(UnauthorizedException);
     await expect(sut.file(token, { ...version, revision: 1 }, { id, kind: 'preview' })).rejects.toThrow(

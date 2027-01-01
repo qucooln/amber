@@ -1,8 +1,11 @@
 <script lang="ts">
+  import AuthPageLayout from '#lib/components/layouts/AuthPageLayout.svelte';
   import { n5t, type N5Message } from '#lib/n5/i18n.ts';
   import { Route } from '#lib/route.ts';
+  import { Alert, Button, Field, Input, PasswordInput, Stack, TooltipProvider } from '@immich/ui';
   import { onMount } from 'svelte';
   import { t } from 'svelte-i18n';
+  import LoginMethods from '../auth/login/LoginMethods.svelte';
   import Gallery from './Gallery.svelte';
   import {
     AccessChanged,
@@ -162,18 +165,9 @@
   });
 </script>
 
-<svelte:head><title>Amber · {$n5t('n5_gallery_login')}</title></svelte:head>
-<div class="viewer-root">
-  {#if ordinary}
-    <main>
-      <aside>
-        <div class="mark"><img width="48" height="48" src="/icon.svg" alt="" />Amber</div>
-        <h1>{$n5t('n5_gallery_login')}</h1>
-        <p role="alert">{$n5t('n5_gallery_owner')}</p>
-        <a data-sveltekit-reload href={Route.logout({ continue: Route.viewerGallery() })}>{$t('sign_out')}</a>
-      </aside>
-    </main>
-  {:else if viewer && collection}
+<svelte:head><title>{viewer ? 'Amber' : $t('login') + ' - Amber'}</title></svelte:head>
+{#if !ordinary && viewer && collection}
+  <div class="viewer-root">
     {#key collection}
       <Gallery
         {viewer}
@@ -185,51 +179,72 @@
         onDenied={() => clear('n5_gallery_expired')}
       />
     {/key}
-  {:else}
-    <main>
-      <form
-        onsubmit={(event) => {
-          event.preventDefault();
-          void refresh('login');
-        }}
-      >
-        <div class="mark"><img width="48" height="48" src="/icon.svg" alt="" />Amber</div>
-        <h1>{$n5t('n5_gallery_login')}</h1>
-        {#if message}<p role="alert">{$n5t(message)}</p>{/if}
-        {#if message === 'n5_gallery_logout_error'}
-          <button type="button" disabled={busy} onclick={() => void signOut()}>{$t('sign_out')}</button>
-        {:else if message === 'n5_gallery_connection'}
-          <button type="button" disabled={busy} onclick={() => void refresh('restore')}>
-            {$n5t('n5_gallery_recheck')}
-          </button>
-          <button type="button" disabled={busy} onclick={() => void signOut()}>{$t('sign_out')}</button>
+  </div>
+{:else}
+  <TooltipProvider>
+    <AuthPageLayout title={$t('login')}>
+      <Stack gap={4}>
+        {#if ordinary}
+          <Alert color="warning"><span role="alert">{$n5t('n5_gallery_owner')}</span></Alert>
+          <a
+            class="text-center font-medium hover:underline"
+            data-sveltekit-reload
+            href={Route.logout({ continue: Route.viewerGallery() })}
+          >
+            {$t('sign_out')}
+          </a>
         {:else}
-          <label>
-            {$n5t('n5_gallery_user')}<input
-              required
-              autocomplete="username"
-              autocapitalize="none"
-              spellcheck="false"
-              name="login"
-              bind:value={username}
-            />
-          </label>
-          <label>
-            {$t('password')}<input
-              required
-              type="password"
-              autocomplete="current-password"
-              name="password"
-              bind:value={password}
-            />
-          </label>
-          <button type="submit" disabled={busy}>{busy ? $n5t('n5_desk_loading') : $t('to_login')}</button>
+          <LoginMethods username />
+          {#if message}<Alert color="danger"><span role="alert">{$n5t(message)}</span></Alert>{/if}
+          {#if message === 'n5_gallery_logout_error'}
+            <Button type="button" disabled={busy} onclick={() => void signOut()}>{$t('sign_out')}</Button>
+          {:else if message === 'n5_gallery_connection'}
+            <Button type="button" disabled={busy} onclick={() => void refresh('restore')}>
+              {$n5t('n5_gallery_recheck')}
+            </Button>
+            <Button type="button" color="secondary" disabled={busy} onclick={() => void signOut()}>
+              {$t('sign_out')}
+            </Button>
+          {:else}
+            <form
+              class="flex flex-col gap-4"
+              onsubmit={(event) => {
+                event.preventDefault();
+                if (!busy) void refresh('login');
+              }}
+            >
+              <Field label={$n5t('n5_gallery_user')} required="indicator">
+                <Input
+                  id="login"
+                  required
+                  autocomplete="username"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  name="login"
+                  disabled={busy}
+                  bind:value={username}
+                />
+              </Field>
+              <Field label={$t('password')} required="indicator">
+                <PasswordInput
+                  id="password"
+                  name="password"
+                  required
+                  disabled={busy}
+                  bind:value={password}
+                  autocomplete="current-password"
+                />
+              </Field>
+              <Button type="submit" size="large" shape="round" fullWidth disabled={busy} loading={busy} class="mt-6">
+                {$t('to_login')}
+              </Button>
+            </form>
+          {/if}
         {/if}
-        <a data-sveltekit-reload href={Route.login()}>{$n5t('n5_gallery_regular')}</a>
-      </form>
-    </main>
-  {/if}
-</div>
+      </Stack>
+    </AuthPageLayout>
+  </TooltipProvider>
+{/if}
 
 <style>
   .viewer-root {
@@ -259,79 +274,5 @@
       --accent: #ffc575;
       color-scheme: dark;
     }
-  }
-  main {
-    flex: 1;
-    display: grid;
-    overflow: auto;
-    padding: 24px;
-  }
-  aside,
-  form {
-    width: min(100%, 372px);
-    margin: auto;
-    background: var(--surface);
-    padding: 34px 30px;
-    border: 1px solid var(--line);
-    border-radius: 24px;
-    box-shadow: 0 15px 40px #1b160709;
-  }
-  .mark {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-    font-size: 32px;
-    letter-spacing: -1.4px;
-    font-weight: 700;
-  }
-  h1 {
-    font-size: 16px;
-    font-weight: 600;
-    text-align: center;
-    margin: 14px 0 22px;
-  }
-  label,
-  input,
-  button,
-  a {
-    display: block;
-    width: 100%;
-  }
-  label {
-    margin-top: 14px;
-    font-weight: 500;
-  }
-  input,
-  button {
-    padding: 11px;
-    border-radius: 10px;
-  }
-  input {
-    border: 1px solid var(--line);
-    margin-top: 5px;
-    font-size: 16px;
-    background: var(--paper);
-  }
-  button {
-    background: #e9aa4e;
-    color: #2b1c09;
-    font-weight: 600;
-    margin-top: 22px;
-    cursor: pointer;
-  }
-  button:disabled {
-    opacity: 0.55;
-  }
-  a {
-    margin-top: 20px;
-    text-align: center;
-    color: var(--accent);
-  }
-  p {
-    color: var(--accent);
-    background: var(--tint);
-    padding: 12px;
-    border-radius: 10px;
   }
 </style>

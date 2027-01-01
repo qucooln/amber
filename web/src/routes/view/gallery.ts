@@ -18,8 +18,8 @@ export type ViewerItem = {
   playable: boolean;
 };
 
-export type Collection = { photos: SaverPhoto[]; albums: SaverAlbum[] };
-type Page = { items: ViewerItem[]; albums: SaverAlbum[]; next?: number };
+export type Collection = { photos: SaverPhoto[]; albums: SaverAlbum[]; stamp?: string };
+type Page = { items: ViewerItem[]; albums: SaverAlbum[]; next?: number; stamp?: string; unchanged?: boolean };
 const base = '/api/n5/viewer';
 const scope = (viewer: Viewer) => new URLSearchParams({ account: viewer.id, revision: String(viewer.revision) });
 
@@ -111,19 +111,28 @@ export async function listViewer(
   const albums = new Map<string, SaverAlbum>();
   const photos = new Map<string, SaverPhoto>();
   let offset = 0;
+  let stamp: string | undefined;
+  if (previous?.stamp) query.set('stamp', previous.stamp);
   for (;;) {
     query.set('offset', String(offset));
     const response = await request('/items?' + query, signal);
     const page: Page = await response.json();
+    if (page.unchanged) {
+      if (offset !== 0 || !previous?.stamp || page.stamp !== previous.stamp) throw new AccessChanged();
+      return previous;
+    }
+    if (offset === 0) stamp = page.stamp;
+    query.delete('stamp');
     for (const album of page.albums) albums.set(album.id, album);
     for (const item of page.items) photos.set(item.id, toPhoto(viewer, item));
     if (page.next === undefined || page.next === null) break;
     if (page.next <= offset) throw new AccessChanged();
     offset = page.next;
   }
-  const result = { photos: [...photos.values()], albums: [...albums.values()] };
+  const result = { photos: [...photos.values()], albums: [...albums.values()], stamp };
   if (
     previous &&
+    previous.stamp === stamp &&
     previous.photos.length === result.photos.length &&
     previous.albums.length === result.albums.length &&
     result.albums.every((album, i) => previous.albums[i].id === album.id && previous.albums[i].name === album.name) &&

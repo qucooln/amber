@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { Kysely, RawBuilder, sql } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { ViewerFilter, matchesFilter } from 'src/n5/viewer/viewer-filter.js';
 import { DB } from 'src/schema/index.js';
 
 export type Flags = { downloadOriginal: boolean; downloadArchive: boolean; showCity: boolean; useScreensaver: boolean };
@@ -10,6 +12,7 @@ export type Policy = {
   login: string;
   enabled: boolean;
   flags: Flags;
+  filter: ViewerFilter;
   albums: string[];
   include: string[];
   exclude: string[];
@@ -28,11 +31,19 @@ export type Item = {
   albums: string[];
   playable: boolean;
 };
-export type Preview = { items: Item[]; total: number; videos: number; pending: number; digest: string };
+export type Access = Me & { filter: ViewerFilter };
+export type Preview = {
+  blocked: number;
+  items: Item[];
+  total: number;
+  videos: number;
+  pending: number;
+  digest: string;
+};
 export type Me = { id: string; name: string; revision: number; flags: Flags };
 
 export type PreviewOptions = {
-  mode: 'visible' | 'pending' | 'library' | 'excluded';
+  mode: 'visible' | 'pending' | 'library' | 'excluded' | 'blocked';
   limit: number;
   offset: number;
   approve: boolean;
@@ -47,7 +58,8 @@ export type MediaFile = {
   original: string;
 };
 
-const profile = sql`id, name, login, enabled, flags, albums, included AS include, excluded AS exclude, auto, revision`;
+const accountAlbums = sql`CASE WHEN filter->>'mode'='deny' THEN denied_albums ELSE albums END`;
+const profile = sql`id, name, login, enabled, flags, filter, ${accountAlbums} AS albums, included AS include, excluded AS exclude, auto, revision`;
 
 const activeOwner = sql`
   JOIN public."user" u ON u.id = v.owner_id AND u."isAdmin" AND u.status='active' AND u."deletedAt" IS NULL`;
@@ -63,50 +75,75 @@ const approvedAlbums = (owner: RawBuilder<unknown>) => sql`
   FROM album b JOIN album_user au ON au."albumId" = b.id AND au."userId" = ${owner} AND au.role = 'owner'
   WHERE b."deletedAt" IS NULL`;
 
-const live = (me: Me) => sql`
-  SELECT v.id, v.owner_id, v.flags, v.albums, v.included, v.included_versions, v.included AS manual_review, v.excluded,
-    CASE WHEN v.auto THEN '{}'::uuid[] ELSE v.albums END AS review
+const live = (me: Access) => sql`
+  SELECT v.id, v.owner_id, v.flags, ${accountAlbums} AS albums, v.included, v.included_versions, v.included AS manual_review, v.excluded,
+    NOT v.auto AS rule_review, CASE WHEN v.auto THEN '{}'::uuid[] ELSE v.albums END AS review
   FROM n5.viewer_account v ${activeOwner}
-  WHERE v.id = ${me.id} AND v.revision = ${me.revision} AND v.enabled`;
+  WHERE v.id = ${me.id} AND v.revision = ${me.revision} AND v.enabled AND v.filter=${JSON.stringify(me.filter)}::text::jsonb`;
 
 function editing(ownerId: string, draft: Draft, approve: boolean) {
   return sql`
     SELECT v.id, ${ownerId}::uuid AS owner_id, ${JSON.stringify(draft.flags)}::text::jsonb AS flags,
       ${draft.albums}::uuid[] AS albums, ${draft.include}::uuid[] AS included, v.included_versions,
       CASE WHEN ${approve}::boolean THEN '{}'::uuid[] ELSE coalesce(v.included,'{}') END AS manual_review, ${draft.exclude}::uuid[] AS excluded,
+      (v.id IS NOT NULL AND NOT v.auto AND NOT ${draft.auto || approve}::boolean AND v.filter=${JSON.stringify(draft.filter)}::text::jsonb) AS rule_review,
       CASE WHEN v.auto OR ${draft.auto || approve}::boolean THEN '{}'::uuid[] ELSE coalesce(v.albums, '{}'::uuid[]) END AS review
     FROM (SELECT 1) stub
     LEFT JOIN n5.viewer_account v ON v.id = ${draft.id ?? null} AND v.owner_id = ${ownerId}`;
 }
 
-const scope = (policy: RawBuilder<unknown>, ids?: string[]) => sql`
+const scope = (policy: RawBuilder<unknown>, filter: ViewerFilter, ids?: string[]) => {
+  const deny = filter.mode === 'deny';
+  const exact = ids ? sql`AND a.id=ANY(${ids}::uuid[])` : sql``;
+  const matching = matchesFilter(filter);
+  const blocked = deny
+    ? sql`(
+    (${matching}) IS NOT FALSE OR a.id=ANY(p.excluded)
+    OR cardinality(p.albums)<>(SELECT count(*) FROM selected)
+    OR EXISTS (SELECT 1 FROM album_asset m WHERE m."assetId"=a.id AND m."albumId"=ANY(p.albums))
+ )`
+    : sql`false`;
+  return sql`
   policy AS (${policy}),
   selected AS (
     SELECT b.id, b."albumName" AS name FROM policy p CROSS JOIN LATERAL (
       SELECT b.* ${approvedAlbums(sql`p.owner_id`)} AND b.id=ANY(p.albums)
     ) b
   ),
+  pool AS (
+    SELECT a.id, a."updateId" AS version, e."updateId" AS exif_version, ${blocked} AS blocked
+    FROM policy p JOIN asset a ON a."ownerId"=p.owner_id LEFT JOIN asset_exif e ON e."assetId"=a.id
+    WHERE ${eligible} ${exact} AND (${deny ? sql`true` : matching})
+  ),
   candidates AS (
     SELECT a.id, a."updateId" AS version, b.id AS album_id, m."updateId" AS membership,
-      (NOT b.id = ANY(p.review) OR approved.account_id IS NOT NULL) AS granted
+      (NOT b.id = ANY(p.review) OR approved.account_id IS NOT NULL) AS granted, false AS by_rule, NULL::uuid AS exif_version
     FROM policy p CROSS JOIN selected b
     JOIN album_asset m ON m."albumId" = b.id
     JOIN asset a ON a.id = m."assetId"
     LEFT JOIN n5.viewer_approval approved ON approved.account_id = p.id AND approved.asset_id = a.id
       AND approved.album_id = b.id AND approved.membership = m."updateId" AND approved.version = a."updateId"
-    WHERE a."ownerId" = p.owner_id AND ${eligible} ${ids ? sql`AND a.id=ANY(${ids}::uuid[])` : sql``}
+    WHERE ${deny ? sql`false` : sql`true`} AND a."ownerId" = p.owner_id AND ${eligible} ${exact}
     UNION ALL
     SELECT a.id, a."updateId", NULL, NULL,
-      (NOT a.id = ANY(p.manual_review) OR a."updateId" = ANY(p.included_versions))
+      (NOT a.id = ANY(p.manual_review) OR a."updateId" = ANY(p.included_versions)), false, NULL
     FROM policy p JOIN asset a ON a.id = ANY(p.included)
-    WHERE a."ownerId" = p.owner_id AND ${eligible} ${ids ? sql`AND a.id=ANY(${ids}::uuid[])` : sql``}
+    WHERE ${deny ? sql`false` : sql`true`} AND a."ownerId" = p.owner_id AND ${eligible} ${exact}
+    UNION ALL
+    SELECT f.id, f.version, NULL, NULL,
+      (NOT p.rule_review OR approved.account_id IS NOT NULL), true, f.exif_version
+    FROM policy p CROSS JOIN pool f
+    LEFT JOIN n5.viewer_filter_approval approved ON approved.account_id=p.id AND approved.asset_id=f.id
+      AND approved.version=f.version AND approved.exif_version IS NOT DISTINCT FROM f.exif_version
+    WHERE NOT f.blocked
   ),
   grouped AS (
-    SELECT c.id, bool_or(granted) AS granted, bool_or(NOT granted) AS pending,
+    SELECT c.id, bool_or(granted) AS granted, NOT bool_or(granted) AS pending,
       coalesce(array_agg(c.album_id ORDER BY c.album_id) FILTER (WHERE granted AND c.album_id IS NOT NULL),'{}') AS albums
     FROM candidates c CROSS JOIN policy p WHERE NOT c.id = ANY(p.excluded)
     GROUP BY c.id
   )`;
+};
 
 const itemColumns = sql`
   a.id, a.type='VIDEO' AS video, a.width, a.height, g.albums,
@@ -124,6 +161,9 @@ const pageOf = (offset: number, limit: number) => sql`
   ORDER BY a."localDateTime" DESC, a.id DESC LIMIT ${limit} OFFSET ${offset}`;
 
 function filterPreview({ mode, albumId }: PreviewOptions) {
+  if (mode === 'blocked') {
+    return sql`SELECT id, '{}'::uuid[] AS albums FROM pool WHERE blocked`;
+  }
   if (mode === 'visible' || mode === 'pending') {
     return sql`SELECT id, albums FROM grouped WHERE ${mode === 'visible' ? sql`granted` : sql`pending`}`;
   }
@@ -141,7 +181,7 @@ function filterPreview({ mode, albumId }: PreviewOptions) {
 }
 
 const digest = sql`encode(sha256(convert_to(coalesce((
-  SELECT string_agg(concat_ws(':', id, version, album_id, membership, granted), ',' ORDER BY id,album_id)
+  SELECT string_agg(concat_ws(':', id, version, album_id, membership, granted, by_rule, exif_version), ',' ORDER BY id,album_id,by_rule)
   FROM candidates
 ),''),'UTF8')), 'hex')`;
 
@@ -157,6 +197,9 @@ function fingerprint(ownerId: string, d: Draft, approve: boolean, state: string)
         d.login,
         d.enabled,
         d.auto,
+        d.filter.mode,
+        d.filter.match,
+        d.filter.rules.map(({ field, value }) => [field, value]),
         downloadOriginal,
         downloadArchive,
         showCity,
@@ -182,13 +225,15 @@ export class N5ViewerRepository {
 
   async list(ownerId: string) {
     const { rows } = await sql<Profile>`
-      SELECT v.id,v.name,v.login,v.enabled,v.flags,v.auto,v.revision,
+      SELECT v.id,v.name,v.login,v.enabled,v.flags,v.auto,v.revision,v.filter,
         ARRAY(SELECT b.id ${approvedAlbums(sql`v.owner_id`)} AND b.id=ANY(v.albums) ORDER BY array_position(v.albums,b.id)) AS albums,
         ARRAY(SELECT a.id FROM asset a WHERE a."ownerId"=v.owner_id AND a.id=ANY(v.included)
           AND a."updateId"=ANY(v.included_versions) AND ${eligible} ORDER BY array_position(v.included,a.id)) AS include,
         ARRAY(SELECT a.id FROM asset a WHERE a."ownerId"=v.owner_id AND a.id=ANY(v.excluded)
           ORDER BY array_position(v.excluded,a.id)) AS exclude
-      FROM n5.viewer_account v WHERE v.owner_id=${ownerId} ORDER BY v.name,v.id`.execute(this.db);
+      FROM (SELECT id,name,login,enabled,flags,auto,revision,filter,owner_id,included,included_versions,excluded,${accountAlbums} AS albums FROM n5.viewer_account) v WHERE v.owner_id=${ownerId} ORDER BY v.name,v.id`.execute(
+      this.db,
+    );
     return rows;
   }
 
@@ -205,16 +250,32 @@ export class N5ViewerRepository {
     return rows;
   }
 
+  async facets(ownerId: string) {
+    const { rows } = await sql<Record<'make' | 'model' | 'lens' | 'city' | 'country', string[]>>`
+      WITH facts AS (
+        SELECT e.make, e.model, e."lensModel" AS lens, e.city, e.country FROM asset a
+        JOIN asset_exif e ON e."assetId"=a.id WHERE a."ownerId"=${ownerId} AND ${eligible}
+      )
+      SELECT ${sql.join(
+        ['make', 'model', 'lens', 'city', 'country'].map((name) => {
+          const column = sql.ref(name);
+          return sql`ARRAY(SELECT ${column} FROM facts WHERE length(trim(${column})) BETWEEN 1 AND 120 GROUP BY ${column}
+          ORDER BY count(*) DESC,${column} LIMIT 300) AS ${column}`;
+        }),
+      )}`.execute(this.db);
+    return rows[0];
+  }
+
   async preview(ownerId: string, draft: Draft, opts: PreviewOptions): Promise<Preview> {
     const {
       rows: [result],
     } = await sql<Preview>`
-      WITH ${scope(editing(ownerId, draft, opts.approve))},
+      WITH ${scope(editing(ownerId, draft, opts.approve), draft.filter)},
         filtered AS (${filterPreview(opts)}),
         page AS (${pageOf(opts.offset, opts.limit)})
       SELECT coalesce((SELECT json_agg(page) FROM page),'[]') AS items,
         count(*)::int AS total, count(*) FILTER (WHERE a.type='VIDEO')::int AS videos,
-        (SELECT count(*)::int FROM grouped WHERE pending) AS pending, ${digest} AS digest
+        (SELECT count(*)::int FROM grouped WHERE pending) AS pending, (SELECT count(*)::int FROM pool WHERE blocked) AS blocked, ${digest} AS digest
       FROM filtered f JOIN asset a ON a.id=f.id`.execute(this.db);
     return { ...result, digest: fingerprint(ownerId, draft, opts.approve, result.digest) };
   }
@@ -226,6 +287,7 @@ export class N5ViewerRepository {
   ): Promise<Profile | undefined> {
     if (
       (!proposal.id && !options.passwordHash) ||
+      (proposal.filter.mode === 'deny' && (proposal.include.length > 0 || proposal.filter.rules.length === 0)) ||
       (proposal.flags.downloadArchive && !proposal.flags.downloadOriginal)
     ) {
       return;
@@ -251,10 +313,10 @@ export class N5ViewerRepository {
         const {
           rows: [check],
         } = await sql<{ albums: string[]; include: string[]; exclude: string[]; selected: string[]; state: string }>`
-          WITH ${scope(policy)}
+          WITH ${scope(policy, proposal.filter)}
           SELECT ARRAY(SELECT id FROM selected ORDER BY array_position(p.albums,id)) AS albums,
-            ARRAY(SELECT id FROM candidates WHERE album_id IS NULL ORDER BY array_position(p.included,id)) AS selected,
-            ARRAY(SELECT id FROM candidates WHERE album_id IS NULL AND granted ORDER BY array_position(p.included,id)) AS include,
+            ARRAY(SELECT id FROM candidates WHERE NOT by_rule AND album_id IS NULL ORDER BY array_position(p.included,id)) AS selected,
+            ARRAY(SELECT id FROM candidates WHERE NOT by_rule AND album_id IS NULL AND granted ORDER BY array_position(p.included,id)) AS include,
             ARRAY(SELECT a.id FROM asset a WHERE a."ownerId"=p.owner_id AND a.id=ANY(p.excluded)
               ORDER BY array_position(p.excluded,a.id)) AS exclude,
             ${digest} AS state
@@ -278,6 +340,9 @@ export class N5ViewerRepository {
         }
         const draft = { ...proposal, albums: check.albums, include: check.include, exclude: check.exclude };
         const flags = JSON.stringify(draft.flags);
+        const filter = JSON.stringify(draft.filter);
+        const allowedAlbums = draft.filter.mode === 'allow' ? draft.albums : [];
+        const deniedAlbums = draft.filter.mode === 'deny' ? draft.albums : [];
         const versions = sql`ARRAY(SELECT a."updateId" FROM asset a WHERE a.id=ANY(${draft.include}::uuid[]) AND a."ownerId"=${ownerId})`;
         const {
           rows: [saved],
@@ -286,13 +351,13 @@ export class N5ViewerRepository {
             ? sql<Profile>`
         UPDATE n5.viewer_account SET
           name=${draft.name}, login=${draft.login}, password_hash=coalesce(${options.passwordHash ?? null},password_hash),
-          enabled=${draft.enabled}, flags=${flags}::text::jsonb, auto=${draft.auto}, albums=${draft.albums}::uuid[],
+          enabled=${draft.enabled}, flags=${flags}::text::jsonb, auto=${draft.auto}, filter=${filter}::text::jsonb, albums=${allowedAlbums}::uuid[], denied_albums=${deniedAlbums}::uuid[],
           included=${draft.include}::uuid[], included_versions=${versions}, excluded=${draft.exclude}::uuid[], revision=revision+1
         WHERE id=${before.id} AND owner_id=${ownerId} RETURNING ${profile}`
             : sql<Profile>`
-        INSERT INTO n5.viewer_account (owner_id,name,login,password_hash,enabled,flags,auto,albums,included,included_versions,excluded)
+        INSERT INTO n5.viewer_account (owner_id,name,login,password_hash,enabled,flags,auto,filter,albums,denied_albums,included,included_versions,excluded)
         VALUES (${ownerId},${draft.name},${draft.login},${options.passwordHash},${draft.enabled},${flags}::text::jsonb,${draft.auto},
-          ${draft.albums}::uuid[],${draft.include}::uuid[],${versions},${draft.exclude}::uuid[])
+          ${filter}::text::jsonb,${allowedAlbums}::uuid[],${deniedAlbums}::uuid[],${draft.include}::uuid[],${versions},${draft.exclude}::uuid[])
         RETURNING ${profile}`
         ).execute(trx);
         if (before && (!saved.enabled || before.login !== saved.login || options.passwordHash)) {
@@ -300,12 +365,24 @@ export class N5ViewerRepository {
         }
 
         const reset = options.approve || before?.auto || !before;
+        const previousAlbums = before?.filter.mode === 'allow' ? before.albums : [];
+        const resetFilter = reset || !isDeepStrictEqual(before?.filter, draft.filter);
+        if (draft.auto || resetFilter) {
+          await sql`DELETE FROM n5.viewer_filter_approval WHERE account_id=${saved.id}`.execute(trx);
+          if (!draft.auto && draft.filter.rules.length > 0) {
+            await sql`WITH ${scope(editing(ownerId, draft, true), draft.filter)}
+              INSERT INTO n5.viewer_filter_approval(account_id,asset_id,version,exif_version)
+              SELECT ${saved.id},id,version,exif_version FROM pool WHERE NOT blocked AND NOT id=ANY(${draft.exclude}::uuid[])`.execute(
+              trx,
+            );
+          }
+        }
         await sql`DELETE FROM n5.viewer_approval WHERE account_id=${saved.id}
-        AND NOT album_id=ANY(${draft.auto || reset ? [] : draft.albums}::uuid[])`.execute(trx);
+        AND NOT album_id=ANY(${draft.auto || reset ? [] : allowedAlbums}::uuid[])`.execute(trx);
         if (!draft.auto) {
-          const fresh = draft.albums.filter((id) => reset || !before?.albums.includes(id));
+          const fresh = allowedAlbums.filter((id) => reset || !previousAlbums.includes(id));
           if (fresh.length > 0) {
-            await sql`WITH ${scope(editing(ownerId, { ...draft, albums: fresh, include: [] }, true))}
+            await sql`WITH ${scope(editing(ownerId, { ...draft, albums: fresh, include: [] }, true), draft.filter)}
             INSERT INTO n5.viewer_approval(account_id,asset_id,album_id,membership,version)
               SELECT ${saved.id}, id, album_id, membership, version FROM candidates
               WHERE album_id IS NOT NULL`.execute(trx);
@@ -339,29 +416,36 @@ export class N5ViewerRepository {
   }
 
   async session(tokenHash: string) {
-    const { rows } = await sql<Me>`
-      SELECT v.id,v.name,v.revision,v.flags FROM n5.viewer_session s
+    const { rows } = await sql<Access>`
+      SELECT v.id,v.name,v.revision,v.flags,v.filter FROM n5.viewer_session s
       JOIN n5.viewer_account v ON v.id=s.account_id ${activeOwner}
       WHERE s.token_hash=${tokenHash} AND s.expires_at>now() AND v.enabled`.execute(this.db);
     return rows.at(0);
   }
 
-  async items(me: Me, offset: number, limit: number) {
+  async items(me: Access, offset: number, limit: number, previous = '') {
     const {
       rows: [page],
-    } = await sql<{ items: Item[]; albums: { id: string; name: string }[] }>`
-      WITH ${scope(live(me))},
-        filtered AS (SELECT id,albums FROM grouped WHERE granted),
+    } = await sql<{ items: Item[]; albums: { id: string; name: string }[]; stamp?: string; unchanged: boolean }>`
+      WITH ${scope(live(me), me.filter)},
+        stamp AS (SELECT ${
+          offset === 0
+            ? sql`encode(sha256(convert_to(concat_ws(':',${me.id}::text, ${me.revision}::text, ${digest},
+          (SELECT json_agg(selected ORDER BY id)::text FROM selected)), 'UTF8')),'hex')`
+            : sql`NULL::text`
+        } AS value),
+        filtered AS (SELECT id,albums FROM grouped WHERE granted AND (SELECT value IS DISTINCT FROM ${previous}::text FROM stamp)),
         page AS (${pageOf(offset, limit)})
       SELECT coalesce((SELECT json_agg(page) FROM page),'[]') AS items,
         coalesce((SELECT json_agg(selected ORDER BY name,id) FROM selected
-          WHERE id IN (SELECT unnest(albums) FROM filtered)),'[]') AS albums`.execute(this.db);
+          WHERE id IN (SELECT unnest(albums) FROM filtered)),'[]') AS albums,
+        value AS stamp, value IS NOT DISTINCT FROM ${previous}::text AS unchanged FROM stamp`.execute(this.db);
     return page;
   }
 
-  async files(me: Me, ids: string[]) {
+  async files(me: Access, ids: string[]) {
     const { rows } = await sql<MediaFile>`
-      WITH ${scope(live(me), ids)}
+      WITH ${scope(live(me), me.filter, ids)}
       SELECT a.id,a.type='VIDEO' AS video, a."originalPath" AS original,
         max(f.path) FILTER (WHERE f.type='thumbnail') AS thumb,
         max(f.path) FILTER (WHERE f.type='preview') AS preview,

@@ -22,7 +22,7 @@
     TableHeading,
     TableRow,
   } from '@immich/ui';
-  import { mdiAccountLockOutline, mdiInfinity } from '@mdi/js';
+  import { mdiAccountKeyOutline, mdiInfinity } from '@mdi/js';
   import type { Snippet } from 'svelte';
   import { t } from 'svelte-i18n';
   import type { LayoutData } from './$types';
@@ -59,7 +59,7 @@
     <div class="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4">
       <div>
         <div class="flex items-center gap-2 font-semibold">
-          <Icon icon={mdiAccountLockOutline} size="20" />{$n5t('n5_va_title')}
+          <Icon icon={mdiAccountKeyOutline} size="20" />{$n5t('n5_va_title')}
         </div>
         <p class="mt-1 text-sm opacity-75">{$n5t('n5_va_help')}</p>
       </div>

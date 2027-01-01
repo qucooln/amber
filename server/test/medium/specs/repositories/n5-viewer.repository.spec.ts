@@ -36,6 +36,7 @@ async function setup() {
   const { album: external } = await ctx.newAlbum({ ownerId: other.id }, [foreign.id]);
   const draft: Draft = {
     name: 'Viewer',
+    filter: { mode: 'allow', match: 'any', rules: [] },
     login: randomUUID(),
     enabled: true,
     flags: { downloadOriginal: false, downloadArchive: false, showCity: false, useScreensaver: true },
@@ -70,6 +71,85 @@ async function setup() {
 }
 
 describe(N5ViewerRepository.name, () => {
+  it('excludes iPhone shots and screenshots independently across every source and rechecks cached lists', async () => {
+    const { ctx, ownerId, repository, save, profile, photo, manual, denied, foreign, motion } = await setup();
+    await ctx.newExif({ assetId: photo.id, make: 'Apple', model: 'iPhone 15 Pro' });
+    await db.updateTable('asset').set({ originalFileName: 'Screenshot_01.jpg' }).where('id', '=', manual.id).execute();
+    const { asset: video } = await ctx.newAsset({ ownerId, type: AssetType.Video });
+    await ctx.newExif({ assetId: video.id, model: 'iPhone 12' });
+    const filter: Draft['filter'] = {
+      mode: 'deny',
+      match: 'any',
+      rules: [
+        { field: 'kind', value: 'iphone' },
+        { field: 'kind', value: 'screenshot' },
+      ],
+    };
+    const policy = { ...profile, filter, albums: [], include: [] };
+    const blocked = await repository.preview(ownerId, policy, { ...options, mode: 'blocked' });
+    expect(blocked.blocked).toBe(3);
+    expect(blocked.items.map((item) => item.id).toSorted()).toEqual([photo.id, manual.id, denied.id].toSorted());
+    const saved = await save(policy);
+    assert.isDefined(saved);
+    const page = await repository.items(saved, 0, 100);
+    expect(page.items.map((item) => item.id)).toContain(video.id);
+    expect(page.albums).toEqual([]);
+    expect(await repository.files(saved, [photo.id, manual.id, denied.id, foreign.id, motion.id])).toEqual([]);
+    expect(await repository.items(saved, 0, 100, page.stamp)).toMatchObject({ unchanged: true, items: [] });
+    await db.updateTable('asset').set({ visibility: AssetVisibility.Locked }).where('id', '=', video.id).execute();
+    const next = await repository.items(saved, 0, 100, page.stamp);
+    expect(next.unchanged).toBe(false);
+    expect(next.items.map((item) => item.id)).not.toContain(video.id);
+    expect(await repository.files(saved, [video.id])).toEqual([]);
+  });
+
+  it('combines rule matches with album and individual grants, and keeps later matches pending', async () => {
+    const { ctx, ownerId, repository, save, preview, profile, manual, photo, denied } = await setup();
+    const filter: Draft['filter'] = {
+      mode: 'allow',
+      match: 'all',
+      rules: [
+        { field: 'model', value: 'x-t' },
+        { field: 'city', value: 'bay' },
+      ],
+    };
+    const { asset: match } = await ctx.newAsset({ ownerId });
+    const { asset: partial } = await ctx.newAsset({ ownerId });
+    await ctx.newExif({ assetId: match.id, model: 'X-T5', city: 'Bay' });
+    await ctx.newExif({ assetId: partial.id, model: 'X-T5', city: 'Hill' });
+    const saved = await save({ ...profile, filter });
+    assert.isDefined(saved);
+    const page = await repository.items(saved, 0, 100);
+    expect(page.items.map((a) => a.id).toSorted()).toEqual([match.id, manual.id, photo.id].toSorted());
+    await db.updateTable('asset_exif').set({ city: 'Bay' }).where('assetId', '=', partial.id).execute();
+    const review = await preview(saved);
+    expect(review.pending).toBe(1);
+    expect(await repository.files(saved, [partial.id, denied.id])).toEqual([]);
+    const approved = await save(saved, true);
+    assert.isDefined(approved);
+    expect(await repository.files(approved, [partial.id])).toHaveLength(1);
+    await db.updateTable('asset_exif').set({ model: 'Other' }).where('assetId', '=', partial.id).execute();
+    expect(await repository.files(approved, [partial.id])).toEqual([]);
+  });
+
+  it('never interprets a blocked album as an allowed album when changing modes', async () => {
+    const { repository, save, profile, first, photo, manual } = await setup();
+    const saved = await save({
+      ...profile,
+      albums: [first.id],
+      include: [],
+      auto: true,
+      filter: { mode: 'deny', match: 'any', rules: [{ field: 'kind', value: 'screenshot' }] },
+    });
+    assert.isDefined(saved);
+    expect(await repository.files(saved, [photo.id])).toEqual([]);
+    expect(await repository.files(saved, [manual.id])).toHaveLength(1);
+    const positive = await save({ ...saved, filter: { mode: 'allow', match: 'any', rules: [] }, auto: false });
+    assert.isDefined(positive);
+    expect(await repository.files(positive, [manual.id])).toEqual([]);
+    expect(await repository.files(positive, [photo.id])).toHaveLength(1);
+  });
+
   it('applies exclusions to all grants and never expands foreign albums, items or paired motion', async () => {
     const { repository, ownerId, profile, save, photo, manual, denied, foreign, motion, external } = await setup();
     expect(await repository.list(ownerId)).toEqual([profile]);
@@ -85,7 +165,7 @@ describe(N5ViewerRepository.name, () => {
     ]);
     const empty = await save({ ...profile, albums: [], include: [] });
     assert.isDefined(empty);
-    expect(await repository.items(empty, 0, 100)).toEqual({ items: [], albums: [] });
+    expect(await repository.items(empty, 0, 100)).toMatchObject({ items: [], albums: [] });
     expect(await repository.files(profile, [photo.id])).toEqual([]);
   });
 
@@ -149,6 +229,7 @@ describe(N5ViewerRepository.name, () => {
     expect(await repository.startSession(profile.id, profile.revision, token)).toBe(true);
     expect(await repository.session(token)).toEqual({
       id: profile.id,
+      filter: profile.filter,
       name: profile.name,
       revision: profile.revision,
       flags: profile.flags,
@@ -162,6 +243,6 @@ describe(N5ViewerRepository.name, () => {
     assert.isDefined(disabled);
     expect(await repository.session(token)).toBeUndefined();
     expect(await repository.credentials(profile.login)).toBeUndefined();
-    expect(await repository.items(disabled, 0, 100)).toEqual({ albums: [], items: [] });
+    expect(await repository.items(disabled, 0, 100)).toMatchObject({ albums: [], items: [] });
   });
 });

@@ -316,4 +316,33 @@ export const n5Migrations: Record<string, Migration> = {
       await sql`DROP TABLE IF EXISTS n5.viewer_account`.execute(db);
     },
   },
+  '0011-viewer-filters': {
+    async up(db: Kysely<any>) {
+      await sql`
+        ALTER TABLE n5.viewer_account ADD COLUMN filter jsonb NOT NULL
+        DEFAULT '{"mode":"allow","match":"any","rules":[]}'::jsonb,
+        ADD COLUMN denied_albums uuid[] NOT NULL DEFAULT '{}'
+      `.execute(db);
+      await sql`
+        CREATE TABLE n5.viewer_filter_approval (
+          account_id uuid NOT NULL REFERENCES n5.viewer_account(id) ON DELETE CASCADE,
+          asset_id uuid NOT NULL REFERENCES public.asset(id) ON DELETE CASCADE,
+          version uuid NOT NULL,
+          exif_version uuid,
+          PRIMARY KEY (account_id, asset_id)
+        )
+      `.execute(db);
+      await sql`CREATE INDEX viewer_filter_asset_idx ON n5.viewer_filter_approval(asset_id)`.execute(db);
+    },
+    async down(db: Kysely<any>) {
+      await sql`UPDATE n5.viewer_account SET enabled=false, revision=revision+1 WHERE filter->'rules' <> '[]'::jsonb`.execute(
+        db,
+      );
+      await sql`DELETE FROM n5.viewer_session WHERE account_id IN (SELECT id FROM n5.viewer_account WHERE NOT enabled)`.execute(
+        db,
+      );
+      await sql`DROP TABLE n5.viewer_filter_approval`.execute(db);
+      await sql`ALTER TABLE n5.viewer_account DROP COLUMN filter, DROP COLUMN denied_albums`.execute(db);
+    },
+  },
 };

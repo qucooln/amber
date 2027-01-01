@@ -1,6 +1,16 @@
 import PermissionEditor from '#lib/n5/viewer-admin/PermissionEditor.svelte';
 import ViewerAccounts from '#lib/n5/viewer-admin/ViewerAccounts.svelte';
-import { fresh, presets, toggleFlag, validLogin, validPassword, type Profile } from '#lib/n5/viewer-admin/policy.ts';
+import {
+  excludePhonePhotos,
+  fresh,
+  presets,
+  toggleFlag,
+  validFilter,
+  validLogin,
+  validPassword,
+  validRule,
+  type Profile,
+} from '#lib/n5/viewer-admin/policy.ts';
 import { viewerAdmin } from '#lib/queries/viewer-admin.query.ts';
 import { locale } from 'svelte-i18n';
 import { render } from 'vitest-browser-svelte';
@@ -9,7 +19,7 @@ import { page } from 'vitest/browser';
 const button = (name: string) => page.getByRole('button', { name, exact: true });
 const flag = (name: string) => page.getByRole('switch', { name, exact: true });
 
-describe('Restricted account permissions', () => {
+describe('Account permissions', () => {
   afterEach(async () => {
     vi.restoreAllMocks();
     await locale.set('dev');
@@ -40,7 +50,7 @@ describe('Restricted account permissions', () => {
     await page.viewport(1220, 850);
     const preview = vi
       .spyOn(viewerAdmin, 'preview')
-      .mockResolvedValue({ items: [], total: 0, videos: 0, pending: 0, digest: 'preview-version' });
+      .mockResolvedValue({ items: [], total: 0, videos: 0, pending: 0, blocked: 0, digest: 'preview-version' });
     const result: Profile = { ...fresh(), id: 'viewer', revision: 1, name: 'Family', login: 'family' };
     const save = vi.spyOn(viewerAdmin, 'save').mockResolvedValue(result);
     const onSave = vi.fn();
@@ -100,6 +110,7 @@ describe('Restricted account permissions', () => {
         items: [],
         total: 0,
         videos: 0,
+        blocked: 0,
         pending: draft.id === 'home' && !opts.approve ? 1 : 0,
         digest: opts.approve ? 'approved' : 'previous',
       }),
@@ -116,5 +127,124 @@ describe('Restricted account permissions', () => {
     await button('Save permissions').click();
     await expect.element(page.getByText('Permissions saved')).toBeVisible();
     expect(save).toHaveBeenCalledWith(home, { approve: true, digest: 'approved', password: undefined });
+  });
+
+  it('validates mixed rules and rejects an empty blocklist', () => {
+    expect(validFilter(fresh().filter)).toBe(true);
+    expect(validFilter({ mode: 'deny', match: 'any', rules: [] })).toBe(false);
+    expect(validFilter(excludePhonePhotos())).toBe(true);
+    expect(validRule({ field: 'kind', value: 'unknown' })).toBe(false);
+    expect(validRule({ field: 'model', value: '  ' })).toBe(false);
+    expect(validRule({ field: 'rating', value: '6' })).toBe(false);
+    expect(validRule({ field: 'from', value: '2025-02-29' })).toBe(false);
+    expect(validRule({ field: 'to', value: '2024-02-29' })).toBe(true);
+  });
+
+  it('resets grants on mode switches, preserves manual exclusions and requires the reviewed blocklist digest', async () => {
+    await locale.set('en');
+    await page.viewport(1300, 1050);
+    const account = {
+      ...fresh(),
+      name: 'Screen',
+      login: 'screen',
+      id: 'screen',
+      revision: 1,
+      albums: ['a'],
+      include: ['one'],
+      exclude: ['two'],
+      auto: true,
+    };
+    const preview = vi.spyOn(viewerAdmin, 'preview').mockImplementation((draft, options) =>
+      Promise.resolve({
+        total: options.mode === 'blocked' ? 4 : 20,
+        pending: 0,
+        videos: 0,
+        items: [],
+        blocked: 4,
+        digest: JSON.stringify(draft.filter),
+      }),
+    );
+    const save = vi.spyOn(viewerAdmin, 'save').mockResolvedValue({ ...account, revision: 2 });
+    await render(PermissionEditor, {
+      account,
+      albums: [],
+      dirty: false,
+      saving: false,
+      saved: false,
+      onSave: vi.fn(),
+      onReload: vi.fn(),
+    });
+    const confirm = vi.spyOn(globalThis, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+    await button('Exclude iPhone photos and screenshots').click();
+    await expect.element(button('Allowlist')).toHaveAttribute('aria-pressed', 'true');
+    await button('Exclude iPhone photos and screenshots').click();
+    await expect.element(button('Blocklist')).toHaveAttribute('aria-pressed', 'true');
+    await expect.element(button('Exclude any match')).toHaveAttribute('aria-pressed', 'true');
+    expect(confirm).toHaveBeenCalledTimes(2);
+    await expect.element(page.getByLabelText('Value 1')).toHaveValue('iphone');
+    await expect.element(page.getByLabelText('Value 2')).toHaveValue('screenshot');
+    await button('All exclusions · 4').click();
+    await expect.element(page.getByText('4 photos · 0 videos')).toBeVisible();
+    expect(preview).toHaveBeenCalledWith(
+      expect.objectContaining({ filter: excludePhonePhotos(), include: [], exclude: ['two'], albums: [], auto: false }),
+      expect.objectContaining({ mode: 'blocked' }),
+      expect.any(AbortSignal),
+    );
+    await button('Visible items').click();
+    const checked = page.getByRole('checkbox', { name: /20 visible items/ });
+    await expect.element(checked).toBeVisible();
+    await expect.element(button('Save permissions')).toBeDisabled();
+    await checked.click();
+    await expect.element(button('Save permissions')).toBeEnabled();
+    await button('Exclude only if all match').click();
+    await expect.element(checked).not.toBeChecked();
+    await expect.element(button('Save permissions')).toBeDisabled();
+    await button('Exclude any match').click();
+    await checked.click();
+    await button('Save permissions').click();
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ filter: excludePhonePhotos(), include: [], exclude: ['two'] }),
+      expect.objectContaining({ digest: JSON.stringify(excludePhonePhotos()) }),
+    );
+  });
+
+  it('previews an intersection of text and media conditions only after both are complete', async () => {
+    await locale.set('en');
+    await page.viewport(1300, 1050);
+    const account = { ...fresh(), name: 'Family', login: 'family', id: 'family', revision: 1 };
+    const preview = vi
+      .spyOn(viewerAdmin, 'preview')
+      .mockResolvedValue({ total: 12, pending: 0, videos: 0, items: [], blocked: 0, digest: 'preview' });
+    await render(PermissionEditor, {
+      account,
+      albums: [],
+      dirty: false,
+      saving: false,
+      saved: false,
+      onSave: vi.fn(),
+      onReload: vi.fn(),
+    });
+    await button('Add condition').click();
+    await page.getByLabelText('Filter by 1').selectOptions('model');
+    await page.getByLabelText('Value 1').fill('TRAVEL');
+    await button('Add condition').click();
+    await button('Require all conditions').click();
+    await expect.element(button('Save permissions')).toBeDisabled();
+    await page.getByLabelText('Value 2').selectOptions('image');
+    await expect.element(button('Save permissions')).toBeEnabled();
+    expect(preview).toHaveBeenCalledWith(
+      expect.objectContaining({
+        filter: {
+          mode: 'allow',
+          match: 'all',
+          rules: [
+            { field: 'model', value: 'TRAVEL' },
+            { field: 'kind', value: 'image' },
+          ],
+        },
+      }),
+      expect.anything(),
+      expect.any(AbortSignal),
+    );
   });
 });

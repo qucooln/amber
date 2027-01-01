@@ -1,8 +1,9 @@
 export const galleryEn = {
-  n5_gallery_login: 'Viewer sign-in',
-  n5_gallery_user: 'Viewer username',
-  n5_gallery_regular: 'Regular sign-in',
-  n5_gallery_owner: 'A regular account is still signed in. Sign it out before handing this browser to someone else.',
+  n5_gallery_login: 'Username',
+  n5_gallery_user: 'Username assigned by your administrator',
+  n5_gallery_regular: 'Email',
+  n5_gallery_owner: 'Another account is signed in. Sign out first or use a separate browser profile.',
+  n5_gallery_access_hint: 'Create accounts and manage library access, downloads and screensavers',
   n5_gallery_failed: 'Could not sign in. Check your credentials or contact your administrator.',
   n5_gallery_expired: 'Access has changed. Sign in again.',
   n5_gallery_connection: 'Connection lost. Reconnect to check access.',
@@ -16,10 +17,11 @@ export const galleryEn = {
 };
 
 export const galleryHans = {
-  n5_gallery_login: '受限浏览账号登录',
-  n5_gallery_user: '浏览账号',
-  n5_gallery_regular: '普通账号登录',
-  n5_gallery_owner: '此浏览器仍登录着普通账号，交给他人使用前请先退出普通账号。',
+  n5_gallery_login: '账号登录',
+  n5_gallery_user: '管理员分配的登录名',
+  n5_gallery_regular: '邮箱登录',
+  n5_gallery_owner: '此浏览器已有账号登录，请先退出或使用独立的浏览器配置。',
+  n5_gallery_access_hint: '新建账号，管理可见范围、下载和屏保权限',
   n5_gallery_failed: '登录失败，请核对账号和密码，或联系管理员。',
   n5_gallery_expired: '访问权限已变更，请重新登录。',
   n5_gallery_connection: '连接中断，请恢复网络后重新验证权限。',
@@ -33,10 +35,11 @@ export const galleryHans = {
 };
 
 export const galleryHant = {
-  n5_gallery_login: '受限瀏覽帳號登入',
-  n5_gallery_user: '瀏覽帳號',
-  n5_gallery_regular: '一般帳號登入',
-  n5_gallery_owner: '此瀏覽器仍有一般帳號處於登入狀態，交給他人使用前請先登出一般帳號。',
+  n5_gallery_login: '帳號登入',
+  n5_gallery_user: '管理員分配的登入名稱',
+  n5_gallery_regular: '電子郵件登入',
+  n5_gallery_owner: '此瀏覽器已有帳號登入，請先登出或使用獨立的瀏覽器設定檔。',
+  n5_gallery_access_hint: '新增帳號，管理可見範圍、下載與螢幕保護程式權限',
   n5_gallery_failed: '登入失敗，請確認帳號和密碼，或聯絡管理員。',
   n5_gallery_expired: '存取權限已變更，請重新登入。',
   n5_gallery_connection: '連線中斷，請恢復網路後重新驗證權限。',

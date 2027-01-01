@@ -1,16 +1,20 @@
 <script lang="ts">
   import { n5t, type N5Message } from '#lib/n5/i18n.ts';
   import { daylightIcons, type DaylightIconName } from '#lib/n5/theme/daylight-icons.ts';
+  import ScopeRules from '#lib/n5/viewer-admin/ScopeRules.svelte';
   import {
     flip,
     fresh,
     permissionKeys,
     presets,
     toggleFlag,
+    validFilter,
     validLogin,
     validPassword,
     type Album,
     type Draft,
+    type Facets,
+    type Filter,
     type Flag,
     type Item,
     type Mode,
@@ -25,6 +29,7 @@
   let {
     account,
     albums,
+    facets,
     saved,
     dirty = $bindable(),
     saving = $bindable(),
@@ -33,6 +38,7 @@
   }: {
     account?: Profile;
     albums: Album[];
+    facets?: Facets;
     saved: boolean;
     dirty: boolean;
     saving: boolean;
@@ -52,19 +58,34 @@
     pending: 'n5_va_pending',
     library: 'n5_va_library',
     excluded: 'n5_va_excluded',
+    blocked: 'n5_va_blocked_items',
   } as const;
-  const tabs = ['visible', 'library', 'excluded', 'pending'] as const;
+
   const permissionNames = { empty: 'n5_va_empty', family: 'n5_va_family', tv: 'n5_va_tv' } as const;
   const pageSize = 24;
-  const initial = untrack(() => $state.snapshot(account ?? fresh()));
+  const initial = untrack(() => $state.snapshot({ ...fresh(), ...account }));
   let draft = $state<Draft>(structuredClone(initial));
+  const deny = $derived(draft.filter.mode === 'deny');
+  const tabs = $derived<Mode[]>(['visible', deny ? 'blocked' : 'library', 'excluded', 'pending']);
+  const scopeOk = $derived(validFilter(draft.filter) && (!deny || draft.include.length === 0));
+  let approve = $state(false);
+  let confirmed = $state<string>();
+  const reviewNeeded = $derived(
+    deny &&
+      draft.enabled &&
+      (!account?.enabled ||
+        approve ||
+        draft.auto !== initial.auto ||
+        JSON.stringify(draft.filter) !== JSON.stringify(initial.filter) ||
+        JSON.stringify(draft.albums) !== JSON.stringify(initial.albums) ||
+        JSON.stringify(draft.exclude) !== JSON.stringify(initial.exclude)),
+  );
   let password = $state('');
   let albumSearch = $state('');
   let limitWarning = $state(false);
   let selectedOnly = $state(false);
   let albumFilter = $state('');
   let mode = $state<Mode>('visible');
-  let approve = $state(false);
   let offset = $state(0);
   let preview = $state.raw<Preview>();
   let error = $state<N5Message>();
@@ -74,7 +95,8 @@
   const name = $derived(draft.name.trim());
   const login = $derived(draft.login.trim().toLowerCase());
   const passwordOk = $derived(password === '' ? Boolean(account) : validPassword(password));
-  const profileOk = $derived(Boolean(name) && validLogin(login) && passwordOk);
+  const profileOk = $derived(Boolean(name) && validLogin(login) && passwordOk && scopeOk);
+  const verified = $derived(!reviewNeeded || (preview && confirmed === preview.digest));
   const policy = $derived<Draft>({ ...draft, name: name || 'Viewer', login: validLogin(login) ? login : 'viewer' });
   const shown = $derived(
     albums.filter(
@@ -95,6 +117,7 @@
     const controller = new AbortController();
     preview = undefined;
     error = undefined;
+    if (!scopeOk) return;
     const timer = setTimeout(() => {
       void viewerAdmin
         .preview(
@@ -124,12 +147,34 @@
     };
   });
 
+  function changeFilter(next: Filter, preset = false) {
+    if (next.mode !== draft.filter.mode) {
+      if (
+        (draft.albums.length > 0 || draft.include.length > 0 || draft.filter.rules.length > 0) &&
+        !confirm($n5t('n5_va_mode_reset'))
+      )
+        return;
+      draft.include = [];
+      draft.albums = [];
+      draft.auto = false;
+      selectedOnly = false;
+      albumSearch = '';
+    } else if (preset && draft.filter.rules.length > 0 && !confirm($n5t('n5_va_replace_rules'))) {
+      return;
+    }
+    draft.filter = next;
+    approve = false;
+    confirmed = undefined;
+    switchTab('visible');
+  }
+
   function switchTab(tab: Mode) {
     offset = 0;
     mode = tab;
   }
 
   function toggle(field: 'albums' | 'include' | 'exclude', id: string) {
+    if (deny && field === 'include') return;
     const next = flip(draft[field], id);
     limitWarning = next.length > (field === 'albums' ? 500 : 2000);
     if (!limitWarning) {
@@ -157,7 +202,7 @@
   }
 
   async function save() {
-    if (!preview || !profileOk || mode !== 'visible' || saving) return;
+    if (!preview || !profileOk || !verified || mode !== 'visible' || saving) return;
     saving = true;
     error = undefined;
     try {
@@ -230,8 +275,9 @@
   {#if password && !passwordOk}<p class="notice">{$n5t('n5_va_password')} · {$n5t('n5_va_size')}</p>{/if}
   <div class="split">
     <section class="sources">
-      <div class="group-title">
-        <h2>{$n5t('n5_va_albums')} · {draft.albums.length}</h2>
+      <ScopeRules filter={draft.filter} {facets} onChange={changeFilter} />
+      <div class="group-title albums-title">
+        <h2>{$n5t(deny ? 'n5_va_blocked_albums' : 'n5_va_albums')} · {draft.albums.length}</h2>
         <button type="button" class="text-action" onclick={() => (selectedOnly = !selectedOnly)}>
           {$n5t(selectedOnly ? 'n5_range_show_all' : 'n5_range_selected_only')}
         </button>
@@ -323,7 +369,9 @@
           {#if tab !== 'pending' || (!draft.auto && account && !approve)}
             <button type="button" aria-pressed={mode === tab} onclick={() => switchTab(tab)}>
               {$n5t(tabLabels[tab])}
-              {#if tab === 'excluded'}
+              {#if tab === 'blocked' && preview}
+                · {preview.blocked}
+              {:else if tab === 'excluded'}
                 · {draft.exclude.length}
               {:else if tab === 'library'}
                 · {draft.include.length}
@@ -390,11 +438,13 @@
             {$n5t(
               mode === 'library'
                 ? 'n5_va_library_hint'
-                : mode === 'pending'
-                  ? 'n5_va_pending_hint'
-                  : mode === 'excluded'
-                    ? 'n5_va_excluded_hint'
-                    : 'n5_va_details',
+                : mode === 'blocked'
+                  ? 'n5_va_blocked_hint'
+                  : mode === 'pending'
+                    ? 'n5_va_pending_hint'
+                    : mode === 'excluded'
+                      ? 'n5_va_excluded_hint'
+                      : 'n5_va_details',
             )}
           </p>
           <div class="gallery">
@@ -412,6 +462,8 @@
             {@render icon('images')}{$n5t(mode === 'visible' ? 'n5_va_no_items' : 'n5_range_no_matches')}
           </div>
         {/if}
+      {:else if !scopeOk}
+        <div class="empty">{$n5t(draft.filter.rules.length > 0 ? 'n5_va_rule_invalid' : 'n5_va_rule_missing')}</div>
       {:else if !error}
         <div class="empty">{$n5t('n5_desk_loading')}</div>
       {/if}
@@ -427,6 +479,15 @@
         {:else}<button type="button" class="text-action" onclick={() => retry++}>{$n5t('n5_va_retry')}</button>{/if}
       </div>
     {:else if limitWarning}<div role="alert">{$n5t('n5_va_limit')}</div>
+    {:else if reviewNeeded && preview && mode === 'visible'}
+      <label class="review">
+        <input
+          type="checkbox"
+          checked={verified}
+          onchange={(event) => (confirmed = event.currentTarget.checked ? preview?.digest : undefined)}
+        />
+        {$n5t('n5_va_confirm_deny', { count: preview.total })}
+      </label>
     {:else if saved && !dirty}<strong aria-live="polite">{$n5t('n5_va_saved')}</strong>
     {:else}<p>{$n5t('n5_va_saved_scope')}</p>{/if}
     <div class="actions">
@@ -435,7 +496,7 @@
         <button
           type="button"
           class="primary"
-          disabled={!profileOk || !preview || !dirty || error === 'n5_va_stale'}
+          disabled={!profileOk || !preview || !verified || !dirty || error === 'n5_va_stale'}
           onclick={() => void save()}
         >
           {$n5t(saving ? 'n5_desk_loading' : 'n5_va_confirm')}
@@ -461,7 +522,14 @@
     {#if mode === 'visible'}
       <p>
         {$n5t('n5_va_sources')} · {[
-          ...active.albums.filter((id) => draft.albums.includes(id)).map((id) => albums.find((a) => a.id === id)?.name),
+          ...(deny
+            ? [$n5t('n5_va_source_other')]
+            : active.albums
+                .filter((id) => draft.albums.includes(id))
+                .map((id) => albums.find((a) => a.id === id)?.name)),
+          ...(!deny && active.albums.length === 0 && !draft.include.includes(active.id)
+            ? [$n5t('n5_va_source_rules')]
+            : []),
           ...(draft.include.includes(active.id) ? [$n5t('n5_va_picked')] : []),
         ]
           .filter(Boolean)
@@ -469,7 +537,7 @@
       </p>
     {/if}
     <div class="actions">
-      {#if mode === 'library' || draft.include.includes(active.id)}
+      {#if !deny && (mode === 'library' || draft.include.includes(active.id))}
         <button type="button" class="primary" onclick={() => active && changeItem('include', active.id)}>
           {$n5t(draft.include.includes(active.id) ? 'n5_va_remove' : 'n5_va_add')}
         </button>
@@ -617,7 +685,7 @@
   }
   .split {
     display: grid;
-    grid-template-columns: minmax(230px, 28%) minmax(0, 1fr);
+    grid-template-columns: minmax(330px, 36%) minmax(0, 1fr);
   }
   section {
     padding: 20px 22px;
@@ -651,11 +719,30 @@
     background: color-mix(in srgb, var(--field) 48%, var(--panel));
     border-inline-end: 1px solid var(--line);
   }
+  .albums-title {
+    margin-top: 16px;
+    border-top: 1px solid var(--line);
+    padding-top: 14px;
+  }
+  .review {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    color: var(--gold);
+    cursor: pointer;
+  }
+  .review input {
+    width: 17px;
+    height: 17px;
+    accent-color: var(--gold);
+    flex: none;
+  }
   .album-list {
     display: flex;
     flex-direction: column;
     gap: 6px;
-    max-height: 320px;
+    max-height: 230px;
     overflow: auto;
     overscroll-behavior: contain;
     padding: 2px;

@@ -114,6 +114,22 @@ describe('restricted gallery', () => {
     expect(updated.photos.map((photo) => photo.id)).toEqual(['a']);
   });
 
+  it('reuses a large wall only when the server confirms the current selection', async () => {
+    const stamp = 'a'.repeat(64);
+    const allowed = { ...viewer, flags: { ...viewer.flags, useScreensaver: true } };
+    const fetch = request()
+      .mockResolvedValueOnce(Response.json({ items: [item], albums, stamp }))
+      .mockResolvedValueOnce(Response.json({ unchanged: true, stamp }))
+      .mockResolvedValueOnce(Response.json({ unchanged: true, stamp: 'b'.repeat(64) }))
+      .mockResolvedValueOnce(Response.json({ items: [], albums: [], stamp: 'b'.repeat(64) }));
+    const initial = await listViewer(allowed, signal, false);
+    expect(await listViewer(allowed, signal, true, initial)).toBe(initial);
+    expect(fetch.mock.calls[1][0]).toContain('&saver=1&stamp=' + stamp);
+    await expect(listViewer(allowed, signal, true, initial)).rejects.toThrow(AccessChanged);
+    const refreshed = await listViewer(allowed, signal, true, initial);
+    expect(refreshed.photos).toEqual([]);
+  });
+
   it.each([401, 403, 409])('discards a partial response when access changes with status %i', async (status) => {
     request()
       .mockResolvedValueOnce(Response.json({ items: [item], albums, next: 1 }))

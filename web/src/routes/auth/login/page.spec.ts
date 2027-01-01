@@ -17,6 +17,16 @@ const submitLogin = async (app: App) => {
   await app.auth.loginButton.click();
 };
 
+test('offers account login with a fresh session boundary alongside email login', async ({ router, render, api }) => {
+  await router.goto(Route.login());
+  await render(Page, load);
+  const account = document.querySelector(`nav a[href="${CSS.escape(Route.viewerGallery())}"]`);
+  expect(account?.textContent?.trim()).toBe('Username');
+  expect(account?.hasAttribute('data-sveltekit-reload')).toBe(true);
+  expect(document.querySelector('nav [aria-current="page"]')?.textContent?.trim()).toBe('Email');
+  expect(api.login).not.toHaveBeenCalled();
+});
+
 test('logs in and continues to the requested page', async ({ router, render, settle, api, app }) => {
   await router.goto(Route.login({ continue: '/albums' }));
   await render(Page, load);

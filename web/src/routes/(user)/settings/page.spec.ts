@@ -1,6 +1,7 @@
 import { AMBER_VERSION } from '#lib/n5/brand/amber.ts';
 import { amberOptions, setAmberOption } from '#lib/n5/desk/amber-options.svelte.ts';
 import { resetUserSettings, userSettings } from '#lib/n5/settings/user-settings.svelte.ts';
+import { Route } from '#lib/route.ts';
 import { test } from '#test/unit/fixtures.ts';
 import { afterEach, expect, vi } from 'vitest';
 import { page } from 'vitest/browser';
@@ -114,6 +115,31 @@ test('phone settings keep the original account controls without desktop options'
     await page.viewport(1280, 720);
   }
 });
+
+test.for([true, false])(
+  'the account permissions shortcut follows administrator status %s',
+  async (isAdmin, { data, render, settle }) => {
+    data.user.isAdmin = isAdmin;
+    const links = () => within(`a[href="${Route.viewerAdmin()}"]`);
+    try {
+      await page.viewport(1440, 900);
+      await render(Page, load);
+      await settle();
+      expect(links()).toHaveLength(isAdmin ? 1 : 0);
+      await page.getByRole('searchbox').fill('permissions');
+      await settle();
+      expect(links()).toHaveLength(isAdmin ? 1 : 0);
+      if (isAdmin) {
+        expect(links()[0].closest('section')?.querySelector('h2')?.id).toBe('n5_settings_account');
+      }
+      await page.viewport(390, 840);
+      await settle();
+      expect(links()).toHaveLength(isAdmin ? 1 : 0);
+    } finally {
+      await page.viewport(1280, 720);
+    }
+  },
+);
 
 test.for([
   { width: 2560, height: 1321, columns: 3 },

@@ -26,7 +26,7 @@ import { LoggingRepository } from 'src/repositories/logging.repository.js';
 import { StorageRepository } from 'src/repositories/storage.repository.js';
 import { mimeTypes } from 'src/utils/mime-types.js';
 
-const pageSize = 2000;
+const pageSize = 25_000;
 const blocked = () => new UnauthorizedException('Invalid viewer session');
 const originalName = (file: MediaFile) => {
   const suffix = extname(file.original).toLowerCase();
@@ -54,8 +54,12 @@ export class N5ViewerService {
 
   async list(auth: AuthDto) {
     const owner = this.admin(auth);
-    const [accounts, albums] = await Promise.all([this.repository.list(owner), this.repository.albums(owner)]);
-    return { accounts, albums };
+    const [accounts, albums, facets] = await Promise.all([
+      this.repository.list(owner),
+      this.repository.albums(owner),
+      this.repository.facets(owner),
+    ]);
+    return { accounts, albums, facets };
   }
 
   preview(auth: AuthDto, { mode, offset, limit, approve, albumId, ...draft }: ViewerPreviewDto) {
@@ -134,6 +138,11 @@ export class N5ViewerService {
   }
 
   async me(token?: string): Promise<Me> {
+    const { id, name, flags, revision } = await this.access(token);
+    return { id, name, flags, revision };
+  }
+
+  private async access(token?: string) {
     if (!token || !/^[a-f0-9]{64}$/.test(token)) {
       throw blocked();
     }
@@ -145,7 +154,7 @@ export class N5ViewerService {
   }
 
   private async current(token: string | undefined, version: ViewerVersionDto | ViewerPageDto) {
-    const account = await this.me(token);
+    const account = await this.access(token);
     if (account.revision !== version.revision || account.id !== version.account) {
       throw new ConflictException('Viewer account changed');
     }
@@ -157,12 +166,17 @@ export class N5ViewerService {
 
   async items(token: string | undefined, query: ViewerPageDto) {
     const me = await this.current(token, query);
-    const { items, albums } = await this.repository.items(me, query.offset, pageSize + 1);
+    const { items, albums, stamp, unchanged } = await this.repository.items(
+      me,
+      query.offset,
+      pageSize + 1,
+      query.stamp,
+    );
     const more = items.length > pageSize;
     if (more) {
       items.pop();
     }
-    return { items, albums, next: more ? query.offset + pageSize : undefined };
+    return { items, albums, stamp, unchanged, next: more ? query.offset + pageSize : undefined };
   }
 
   async file(token: string | undefined, version: ViewerVersionDto, { id, kind }: ViewerAssetDto) {

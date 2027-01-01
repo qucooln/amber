@@ -2,7 +2,7 @@
   import { n5t } from '#lib/n5/i18n.ts';
   import { daylightIcons } from '#lib/n5/theme/daylight-icons.ts';
   import PermissionEditor from '#lib/n5/viewer-admin/PermissionEditor.svelte';
-  import type { Album, Profile } from '#lib/n5/viewer-admin/policy.ts';
+  import type { Album, Facets, Profile } from '#lib/n5/viewer-admin/policy.ts';
   import { viewerAdmin } from '#lib/queries/viewer-admin.query.ts';
   import { Route } from '#lib/route.ts';
   import { onMount } from 'svelte';
@@ -10,6 +10,7 @@
 
   let accounts = $state.raw<Profile[]>([]);
   let albums = $state.raw<Album[]>([]);
+  let facets = $state.raw<Facets>();
   let selected = $state<string>();
   let loading = $state(true);
   let failed = $state(false);
@@ -30,6 +31,7 @@
     try {
       const result = await viewerAdmin.list(signal);
       albums = result.albums;
+      facets = result.facets;
       accounts = result.accounts;
       if (accounts.every((a) => a.id !== selected)) selected = accounts[0]?.id;
     } catch {
@@ -121,6 +123,7 @@
       {#key account}
         <PermissionEditor
           {albums}
+          {facets}
           {account}
           {saved}
           bind:dirty
@@ -166,7 +169,7 @@
     --danger: var(--sun-danger, light-dark(#ae3328, #ff9990));
     --ink: var(--sun-ink, light-dark(#2b2b26, #f1efea));
     margin: 14px auto;
-    width: min(1160px, 100%);
+    width: min(1280px, 100%);
     color: var(--ink);
     font-size: 14px;
     line-height: 1.5;

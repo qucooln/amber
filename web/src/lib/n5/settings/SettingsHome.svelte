@@ -12,6 +12,7 @@
   import { Icon, Switch, modalManager } from '@immich/ui';
   import {
     mdiAccountGroupOutline,
+    mdiAccountKeyOutline,
     mdiAccountOutline,
     mdiApi,
     mdiBellOutline,
@@ -122,7 +123,8 @@
     { key: 'sharing', icon: mdiAccountGroupOutline, title: $t('sharing') },
     { key: 'api-keys', icon: mdiApi, title: $t('api_keys') },
   ]);
-  const menu: { id: N5Message; icon: string; labels: N5Message[] }[] = [
+  const canManageAccounts = $derived(authManager.authenticated && authManager.user.isAdmin);
+  const menu: { id: N5Message; icon: string; labels: N5Message[] }[] = $derived([
     {
       id: 'n5_settings_appearance',
       icon: mdiPaletteOutline,
@@ -157,19 +159,27 @@
       icon: mdiCircleMultipleOutline,
       labels: ['n5_ring_motion', 'n5_ring_legend', 'n5_ring_align', 'n5_ring_speed', 'n5_ring_size'],
     },
-    { id: 'n5_settings_account', icon: mdiAccountOutline, labels: [] },
+    {
+      id: 'n5_settings_account',
+      icon: mdiAccountOutline,
+      labels: canManageAccounts ? ['n5_va_title', 'n5_va_manage', 'n5_va_create', 'n5_gallery_access_hint'] : [],
+    },
     {
       id: 'n5_settings_downloads_notifications',
       icon: mdiDownload,
       labels: ['n5_settings_downloads', 'n5_settings_notifications'],
     },
-    { id: 'n5_settings_advanced', icon: mdiCogOutline, labels: ['n5_nav_immich_settings', 'n5_nav_admin'] },
+    {
+      id: 'n5_settings_advanced',
+      icon: mdiCogOutline,
+      labels: canManageAccounts ? ['n5_nav_immich_settings', 'n5_nav_admin'] : ['n5_nav_immich_settings'],
+    },
     {
       id: 'n5_settings_about',
       icon: mdiInformationOutline,
       labels: ['n5_desk_guide', 'n5_guide', 'n5_settings_server_status', 'n5_settings_version', 'n5_settings_source'],
     },
-  ];
+  ]);
   let current = $state<N5Message>('n5_settings_appearance');
   let search = $state('');
   const query = $derived(desktop ? search.trim().toLocaleLowerCase() : '');
@@ -297,9 +307,20 @@
 
 {#snippet account()}
   {@render profile()}
-  {#each accountLinks as entry (entry.key)}
-    {@render link('/user-settings?isOpen=' + entry.key, entry.icon, entry.title)}
-  {/each}
+  {#if canManageAccounts}
+    {@render link(
+      Route.viewerAdmin(),
+      mdiAccountKeyOutline,
+      $n5t('n5_va_title'),
+      undefined,
+      $n5t('n5_gallery_access_hint'),
+    )}
+  {/if}
+  {#if desktop}
+    {#each accountLinks as entry (entry.key)}
+      {@render link('/user-settings?isOpen=' + entry.key, entry.icon, entry.title)}
+    {/each}
+  {/if}
 {/snippet}
 
 {#snippet appearance()}
@@ -434,7 +455,7 @@
     undefined,
     $n5t('n5_settings_immich_hint'),
   )}
-  {#if authManager.authenticated && authManager.user.isAdmin}
+  {#if canManageAccounts}
     {@render link('/admin', mdiLockOutline, $n5t('n5_nav_admin'))}
   {/if}
 {/snippet}
@@ -480,7 +501,9 @@
     <div
       class="mx-auto flex w-full max-w-2xl flex-col gap-x-6 md:mx-0 md:block @min-[944px]/groups:max-w-[2328px] @min-[944px]/groups:columns-2 @min-[1600px]/groups:columns-3"
     >
-      {#if !desktop}{@render profile()}{/if}
+      {#if !desktop}
+        {#if canManageAccounts}{@render group('n5_settings_account', account)}{:else}{@render profile()}{/if}
+      {/if}
 
       {@render group('n5_settings_appearance', appearance)}
       {@render group('n5_settings_photos', photos)}

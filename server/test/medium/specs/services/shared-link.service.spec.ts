@@ -67,15 +67,15 @@ describe(SharedLinkService.name, () => {
     });
   });
 
-  it('should share individually assets', async () => {
+  it('should share individual assets in capture order', async () => {
     const { sut, ctx } = setup();
 
     const { user } = await ctx.newUser();
 
     const assets = await Promise.all([
-      ctx.newAsset({ ownerId: user.id }),
-      ctx.newAsset({ ownerId: user.id }),
-      ctx.newAsset({ ownerId: user.id }),
+      ctx.newAsset({ ownerId: user.id, fileCreatedAt: new Date('2024-01-01T00:00:00Z') }),
+      ctx.newAsset({ ownerId: user.id, fileCreatedAt: new Date('2024-01-02T00:00:00Z') }),
+      ctx.newAsset({ ownerId: user.id, fileCreatedAt: new Date('2024-01-03T00:00:00Z') }),
     ]);
 
     for (const { asset } of assets) {
@@ -93,9 +93,8 @@ describe(SharedLinkService.name, () => {
       assetIds: assets.map(({ asset }) => asset.id),
     });
 
-    await expect(sut.getMine({ user, sharedLink }, [])).resolves.toMatchObject({
-      assets: assets.map(({ asset }) => expect.objectContaining({ id: asset.id })),
-    });
+    const result = await sut.getMine({ user, sharedLink }, []);
+    expect(result.assets.map(({ id }) => id)).toEqual(assets.map(({ asset }) => asset.id));
   });
 
   describe('getAll', () => {
