@@ -1,4 +1,7 @@
-import { clearRingCache, readRingCache, writeRingCache } from '#lib/n5/lens/ring-cache.ts';
+import { authManager } from '#lib/managers/auth-manager.svelte.ts';
+import { clearRingCache, drawRingTile, readRingCache, writeRingCache, type RingTile } from '#lib/n5/lens/ring-cache.ts';
+import { fillRingTiles } from '#lib/n5/lens/thumbs.ts';
+import { test } from '#test/unit/fixtures.ts';
 import { afterEach, expect, it, vi } from 'vitest';
 
 const tile = (color: string) => {
@@ -23,8 +26,8 @@ afterEach(async () => {
 it('reuses only the current hashes and keeps independent user and view atlases', async () => {
   await writeRingCache('a', 'browse', [...items, { id: 'missing', thumbhash: 'hash' }], tiles, signal);
   await writeRingCache('b', 'browse', [items[0]], tiles, signal);
-  const result = new Map<string, HTMLCanvasElement>();
-  const save = (id: string, tile: HTMLCanvasElement) => result.set(id, tile);
+  const result = new Map<string, RingTile>();
+  const save = (id: string, tile: RingTile) => result.set(id, tile);
   await readRingCache('a', 'saver', items, signal, save);
   await readRingCache('b', 'browse', [items[1]], signal, save);
   expect(result.size).toBe(0);
@@ -45,8 +48,18 @@ it('reuses only the current hashes and keeps independent user and view atlases',
   expect([...result.keys()]).toEqual(['0', '64']);
   const crop = result.get('64')!;
   expect([crop.width, crop.height]).toEqual([48, 48]);
-  expect(crop.getContext('2d')!.getImageData(12, 12, 1, 1).data[2]).toBeGreaterThan(240);
-  expect(result.get('0')!.getContext('2d')!.getImageData(12, 12, 1, 1).data[0]).toBeGreaterThan(240);
+  const pixel = (item: RingTile) => {
+    const ctx = tile('transparent').getContext('2d')!;
+    drawRingTile(ctx, item, 0, 0, 48, 48, 0, 0, 48, 48);
+    return ctx.getImageData(12, 12, 1, 1).data;
+  };
+  expect(pixel(crop)[2]).toBeGreaterThan(240);
+  expect(pixel(result.get('0')!)[0]).toBeGreaterThan(240);
+  await writeRingCache('a', 'browse', [items[64], items[0]], result, signal);
+  result.clear();
+  await readRingCache('a', 'browse', items, signal, save);
+  expect(pixel(result.get('64')!)[2]).toBeGreaterThan(240);
+  expect(pixel(result.get('0')!)[0]).toBeGreaterThan(240);
 });
 
 it('replaces an atlas, skips aborted work, and fences in-flight writes on logout', async () => {
@@ -78,13 +91,45 @@ it('treats unavailable storage as a cache miss', async () => {
   expect(found).not.toHaveBeenCalled();
 });
 
+test('repairs only empty slots and keeps black and partially transparent photos', async ({ data }) => {
+  await authManager.load();
+  const photos = items.slice(0, 66);
+  const broken = new Map(tiles);
+  const empty = tile('transparent');
+  const sparse = tile('transparent');
+  const ctx = sparse.getContext('2d')!;
+  ctx.fillStyle = 'black';
+  ctx.fillRect(0, 0, 10, 10);
+  broken.set('0', tile('black'));
+  broken.set('1', empty);
+  broken.set('63', empty);
+  broken.set('64', sparse);
+  await writeRingCache(data.user.id, 'saver', photos, broken, signal);
+  const found = new Map<string, RingTile>();
+  const image = red.toDataURL();
+  const src = vi.spyOn(HTMLImageElement.prototype, 'src', 'set').mockImplementation(function (this: HTMLImageElement) {
+    this.setAttribute('src', image);
+  });
+  await fillRingTiles('saver', photos, found, signal, vi.fn());
+  expect(src.mock.calls).toEqual([[expect.stringContaining('/1/')], [expect.stringContaining('/63/')]]);
+  expect(found.size).toBe(photos.length);
+  found.clear();
+  const sheets = new Set<HTMLCanvasElement>();
+  await readRingCache(data.user.id, 'saver', photos, signal, (id, crop) => {
+    found.set(id, crop);
+    sheets.add(crop.sheet);
+  });
+  expect(sheets.size).toBe(1);
+  expect([...found.keys()]).toEqual(photos.map(({ id }) => id));
+});
+
 it('caps atlas size and evicts the oldest view when capacity is reached', async () => {
   const ids = Array.from({ length: 4097 }, (_, i) => ({ id: String(i), thumbhash: 'hash-' + i }));
   const found = vi.fn();
   await writeRingCache('a', 'saver', ids, new Map(ids.map(({ id }) => [id, red])), signal);
   await readRingCache('a', 'saver', ids.slice(-2), signal, found);
   expect(found).toHaveBeenCalledOnce();
-  expect(found).toHaveBeenCalledWith('4095', expect.any(HTMLCanvasElement));
+  expect(found).toHaveBeenCalledWith('4095', expect.objectContaining({ width: 48, height: 48 }));
   for (const user of ['b', 'c', 'd', 'e']) {
     await writeRingCache(user, 'saver', items.slice(0, 1), tiles, signal);
   }

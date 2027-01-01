@@ -2,6 +2,8 @@ type View = 'saver' | 'browse';
 type Item = { id: string; thumbhash: string | null };
 type Entry = [id: string, hash: string];
 type Atlas = { user: string; view: View; entries: Entry[]; image: Blob; written: number };
+type AtlasTile = { sheet: HTMLCanvasElement; x: number; y: number; width: number; height: number };
+export type RingTile = HTMLCanvasElement | AtlasTile;
 
 const storeName = 'atlases';
 const side = 48;
@@ -71,6 +73,33 @@ const y = (index: number) => Math.floor(index / columns) * side;
 const width = (count: number) => Math.min(count, columns) * side;
 const height = (count: number) => Math.ceil(count / columns) * side;
 
+export function drawRingTile(
+  ctx: CanvasRenderingContext2D,
+  tile: RingTile | HTMLImageElement,
+  sx: number,
+  sy: number,
+  sw: number,
+  sh: number,
+  dx: number,
+  dy: number,
+  dw: number,
+  dh: number,
+) {
+  if ('sheet' in tile) ctx.drawImage(tile.sheet, tile.x + sx, tile.y + sy, sw, sh, dx, dy, dw, dh);
+  else ctx.drawImage(tile, sx, sy, sw, sh, dx, dy, dw, dh);
+}
+
+function hasPixels(strip: ImageData, left: number) {
+  const { data, width } = strip;
+  for (let row = 0; row < side; row++) {
+    const start = 4 * (row * width + left) + 3;
+    for (let i = start; i < start + 4 * side; i += 4) {
+      if (data[i] > 0) return true;
+    }
+  }
+  return false;
+}
+
 async function decode(image: Blob) {
   let expired = false;
   const bitmap = createImageBitmap(image).then((tile) => {
@@ -94,7 +123,7 @@ export async function readRingCache(
   view: View,
   items: Item[],
   signal: AbortSignal,
-  onTile: (id: string, tile: HTMLCanvasElement) => void,
+  onTile: (id: string, tile: AtlasTile) => void,
 ): Promise<void> {
   if (!user || items.length === 0 || signal.aborted) return;
   const version = epoch;
@@ -119,14 +148,22 @@ export async function readRingCache(
   const bitmap = await decode(atlas.image).catch(() => undefined);
   if (!bitmap) return;
   try {
+    if (signal.aborted || version !== epoch) return;
     if (bitmap.width !== width(atlas.entries.length) || bitmap.height !== height(atlas.entries.length)) return;
+    const sheet = canvas(bitmap.width, bitmap.height);
+    const ctx = sheet.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return;
+    ctx.drawImage(bitmap, 0, 0);
+    let strip: ImageData | undefined;
+    let top = -1;
     for (const { id, i } of matches) {
       if (signal.aborted || version !== epoch) break;
-      const tile = canvas();
-      const ctx = tile.getContext('2d');
-      if (!ctx) break;
-      ctx.drawImage(bitmap, x(i), y(i), side, side, 0, 0, side, side);
-      onTile(id, tile);
+      if (!strip || top !== y(i)) {
+        top = y(i);
+        strip = ctx.getImageData(0, top, sheet.width, side);
+      }
+      const left = x(i);
+      if (hasPixels(strip, left)) onTile(id, { sheet, x: left, y: top, width: side, height: side });
     }
   } catch {
     return;
@@ -139,7 +176,7 @@ export async function writeRingCache(
   user: string,
   view: View,
   items: Item[],
-  tiles: Map<string, HTMLCanvasElement>,
+  tiles: ReadonlyMap<string, RingTile>,
   signal: AbortSignal,
 ): Promise<void> {
   if (!user || signal.aborted || tiles.size === 0) return;
@@ -154,10 +191,11 @@ export async function writeRingCache(
   const entries = [...selected];
   const sheet = canvas(width(entries.length), height(entries.length));
   try {
-    const ctx = sheet.getContext('2d');
+    const ctx = sheet.getContext('2d', { willReadFrequently: true });
     if (!ctx) return;
     for (const [i, [id]] of entries.entries()) {
-      ctx.drawImage(tiles.get(id)!, x(i), y(i), side, side);
+      const tile = tiles.get(id)!;
+      drawRingTile(ctx, tile, 0, 0, tile.width, tile.height, x(i), y(i), side, side);
     }
     const image = await new Promise<Blob | null>((resolve) => {
       const timer = setTimeout(() => resolve(null), 1500);

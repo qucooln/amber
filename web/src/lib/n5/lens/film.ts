@@ -1,4 +1,5 @@
 import { averageColor } from './color.ts';
+import { drawRingTile, type RingTile } from './ring-cache.ts';
 import { ringPlaces, ringPoint, type RingLayout, type RingPhoto } from './ring-layout.ts';
 import { tauOf, type LensYear } from './year-layout.ts';
 
@@ -81,7 +82,7 @@ export function parts(frame: Frame, phase: number, draw: (tau: number, length: n
   if (end > 1.000001) draw((end - 1) / 2, end - 1);
 }
 
-type ImageTile = HTMLImageElement | HTMLCanvasElement | undefined;
+type ImageTile = HTMLImageElement | RingTile | undefined;
 // Tangent rectangles for the densely sampled rings. Sparse years use true arc
 // clips so that even one photograph can fill the band without leaking outside.
 export const paintFrame = (
@@ -123,7 +124,7 @@ export const paintFrame = (
     const scale = Math.max(width / sx, height / sy),
       sw = width / scale,
       sh = height / scale;
-    ctx.drawImage(img, (sx - sw) / 2, (sy - sh) / 2, sw, sh, -width / 2, top, width, height);
+    drawRingTile(ctx, img, (sx - sw) / 2, (sy - sh) / 2, sw, sh, -width / 2, top, width, height);
   } else {
     ctx.fillStyle = color;
     ctx.fillRect(-width / 2, top, width, height);

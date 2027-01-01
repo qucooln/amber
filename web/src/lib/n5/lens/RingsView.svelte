@@ -14,6 +14,7 @@
   import { averageColor } from './color.ts';
   import { frameAt, makeFilm, paintFrame, parts, wrap, type Frame } from './film.ts';
   import { paintRibbons, ringRibbons } from './ribbon.ts';
+  import type { RingTile } from './ring-cache.ts';
   import { ringAt, ringLayout, ringPhotos, ringPoint, type RingPhoto } from './ring-layout.ts';
   import { PREVIEW_MS, playRings } from './ring-playback.ts';
   import { fillRingTiles, hashThumb, onThumb, paintPhoto, sharpenStrip, thumb } from './thumbs.ts';
@@ -72,7 +73,7 @@
   const film = $derived(desktop ? makeFilm(computed, years, amberOptions.calendar) : undefined);
   const details = $derived({
     extras: film?.frames.flat().filter((photo) => photo.more) ?? [],
-    tiles: new Map<string, HTMLCanvasElement>(),
+    tiles: new Map<string, RingTile>(),
   });
   const phases: number[] = [];
   const velocity: number[] = [];

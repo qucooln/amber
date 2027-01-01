@@ -1,6 +1,6 @@
 import { authManager } from '#lib/managers/auth-manager.svelte.ts';
 import { eventManager } from '#lib/managers/event-manager.svelte.ts';
-import { clearRingCache, readRingCache, writeRingCache } from '#lib/n5/lens/ring-cache.ts';
+import { clearRingCache, readRingCache, writeRingCache, type RingTile } from '#lib/n5/lens/ring-cache.ts';
 import { getAssetMediaUrl } from '#lib/utils.ts';
 import { AssetMediaSize } from '@immich/sdk';
 import { thumbHashToRGBA } from 'thumbhash';
@@ -21,7 +21,7 @@ const square = (image: HTMLImageElement, size = SQUARE) => {
   const side = Math.min(image.naturalWidth, image.naturalHeight);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = Math.min(size, side);
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) {
     return;
   }
@@ -101,11 +101,11 @@ const squareOfHash = (thumbhash: string) => {
   scratch ??= document.createElement('canvas');
   scratch.width = w;
   scratch.height = h;
-  const ctx = scratch.getContext('2d');
+  const ctx = scratch.getContext('2d', { willReadFrequently: true });
   const side = Math.min(w, h);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = side;
-  const out = canvas.getContext('2d');
+  const out = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx || !out) {
     return;
   }
@@ -119,6 +119,7 @@ const pump = () => {
   let made = false;
   while (next < queue.length && performance.now() < until) {
     const { id, thumbhash } = queue[next++];
+    if (!queued.delete(id) || squares.has(id) || fine.has(id)) continue;
     const canvas = squareOfHash(thumbhash);
     if (!canvas) {
       continue;
@@ -238,21 +239,30 @@ function remember({ id, thumbhash }: RingThumb, tile: HTMLCanvasElement) {
     if (!first.done) fine.delete(first.value);
   }
   fine.set(key, tile);
+  hashed.delete(key);
 }
 
 async function loadCrop({ id, thumbhash }: RingThumb, signal: AbortSignal, size = 48) {
   const image = new Image();
   image.decoding = 'async';
   image.fetchPriority = 'low';
-  const cancel = () => image.removeAttribute('src');
+  let cancel!: () => void;
+  const stopped = new Promise<false>((resolve) => {
+    cancel = () => {
+      image.removeAttribute('src');
+      resolve(false);
+    };
+  });
+  const timer = setTimeout(cancel, 8000);
   signal.addEventListener('abort', cancel, { once: true });
   try {
     image.src = getAssetMediaUrl({ id, size: AssetMediaSize.Thumbnail, cacheKey: thumbhash });
-    await image.decode();
-    if (!signal.aborted) return square(image, size);
+    const loaded = await Promise.race([image.decode().then(() => true), stopped]);
+    if (loaded && !signal.aborted) return square(image, size);
   } catch {
     return;
   } finally {
+    clearTimeout(timer);
     signal.removeEventListener('abort', cancel);
   }
 }
@@ -294,7 +304,7 @@ export async function sharpenStrip(
 export async function fillRingTiles(
   view: 'saver' | 'browse',
   rows: RingThumb[],
-  tiles: Map<string, HTMLCanvasElement>,
+  tiles: Map<string, RingTile>,
   signal: AbortSignal,
   schedule: () => void,
 ) {
@@ -311,7 +321,9 @@ export async function fillRingTiles(
   });
   if (user && missing.some((photo) => photo.thumbhash)) {
     await readRingCache(user, view, missing, signal, (id, tile) => {
-      remember(byId.get(id)!, tile);
+      const key = cacheKey(id, byId.get(id)!.thumbhash);
+      queued.delete(key);
+      hashed.delete(key);
       tiles.set(id, tile);
     });
   }

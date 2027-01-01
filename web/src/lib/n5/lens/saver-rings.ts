@@ -1,4 +1,5 @@
 import { averageColor } from '#lib/n5/lens/color.ts';
+import { drawRingTile, type RingTile } from '#lib/n5/lens/ring-cache.ts';
 import type { SaverPhoto } from '#lib/n5/lens/saver-types.ts';
 import { fillRingTiles, hashThumb, onThumb } from '#lib/n5/lens/thumbs.ts';
 
@@ -204,13 +205,12 @@ export function ringScene(bounds: ReturnType<typeof ringBounds>, albums: Album[]
   };
 }
 
-function paintRow(row: Row, pitch: number, scale: number) {
+function paintRow(row: Row, pitch: number, scale: number, schedule: () => void, signal: AbortSignal) {
   const { canvas, edge, radius, cells } = row;
   const ctx = canvas?.getContext('2d');
   if (!canvas || !ctx) return;
   canvas.width = canvas.height = 2 * Math.floor(edge * scale);
   const ratio = canvas.width / (2 * edge);
-  ctx.setTransform(ratio, 0, 0, ratio, canvas.width / 2, canvas.height / 2);
   const inner = radius - pitch * 0.392;
   const outer = radius + pitch * 0.392;
   const step = turn / cells.length;
@@ -222,8 +222,17 @@ function paintRow(row: Row, pitch: number, scale: number) {
   sector.arc(0, 0, outer, Math.PI / 2 - half, Math.PI / 2 + half);
   sector.arc(0, 0, inner, Math.PI / 2 + half, Math.PI / 2 - half, true);
   sector.closePath();
-  const painted: (HTMLCanvasElement | undefined)[] = [];
-  return (tiles: Map<string, HTMLCanvasElement>) => {
+  const painted: (RingTile | undefined)[] = [];
+  canvas.addEventListener(
+    'contextrestored',
+    () => {
+      painted.length = 0;
+      schedule();
+    },
+    { signal },
+  );
+  return (tiles: Map<string, RingTile>) => {
+    if (painted.length === 0) ctx.setTransform(ratio, 0, 0, ratio, canvas.width / 2, canvas.height / 2);
     for (const [i, photo] of cells.entries()) {
       const image = tiles.get(photo.id) ?? hashThumb(photo.id, photo.thumbhash);
       if (i < painted.length && image === painted[i]) continue;
@@ -235,7 +244,7 @@ function paintRow(row: Row, pitch: number, scale: number) {
       ctx.translate(0, outer - offset);
       if (Math.cos(angle) < 0) ctx.rotate(Math.PI);
       if (image) {
-        ctx.drawImage(image, 0, image.height / 8, image.width, image.height * 0.75, -w, -h, w * 2, h * 2);
+        drawRingTile(ctx, image, 0, image.height / 8, image.width, image.height * 0.75, -w, -h, w * 2, h * 2);
       } else {
         ctx.fillStyle = averageColor(photo.thumbhash) ?? '#625c56';
         ctx.fillRect(-w, -h, w * 2, h * 2);
@@ -250,8 +259,7 @@ export function paintRings(tracks: HTMLSpanElement, { rows, pitch, outer }: Layo
   for (const [index, row] of rows.entries()) row.canvas = canvases[index];
   const pixels = rows.reduce((sum, row) => sum + 4 * row.edge ** 2, 0);
   const scale = Math.min(pixelRatio, 2, 1536 / outer, Math.sqrt(32_000_000 / pixels));
-  const painters = rows.map((row) => paintRow(row, pitch, scale));
-  const tiles = new Map<string, HTMLCanvasElement>();
+  const tiles = new Map<string, RingTile>();
   let frame = 0;
   const draw = () => {
     frame = 0;
@@ -269,19 +277,21 @@ export function paintRings(tracks: HTMLSpanElement, { rows, pitch, outer }: Layo
     if (ready) schedule();
   });
   const controller = new AbortController();
+  const painters = rows.map((row) => paintRow(row, pitch, scale, schedule, controller.signal));
   const active = rows.find((row) => row.canvas?.classList.contains('active'));
   const order = active ? [active, ...rows.filter((row) => row !== active)] : rows;
-  void fillRingTiles(
-    'saver',
-    order.flatMap((row) => row.cells),
-    tiles,
-    controller.signal,
-    () => {
-      clearTimeout(fallback);
-      ready = true;
-      schedule();
-    },
-  );
+  const interleaved: SaverPhoto[] = [];
+  const longest = Math.max(...rows.map((row) => row.cells.length));
+  for (let i = 0; i < longest; i++) {
+    for (const row of order) {
+      if (i < row.cells.length) interleaved.push(row.cells[i]);
+    }
+  }
+  void fillRingTiles('saver', interleaved, tiles, controller.signal, () => {
+    clearTimeout(fallback);
+    ready = true;
+    schedule();
+  });
   return () => {
     clearTimeout(fallback);
     controller.abort();

@@ -53,6 +53,14 @@ it('fills every ring cell with a real thumbnail and keeps it sharp through cache
   const stop = paintRings(tracks, scene, 1);
   try {
     await expect.poll(() => new Set(src.mock.calls.map(([url]) => url)).size, { timeout: 3000 }).toBe(photos.length);
+    for (const [index, row] of scene.rows.entries()) {
+      expect(src.mock.calls[index][0]).toContain(`/${row.cells[0].id}/`);
+    }
+    await expect.poll(missing).toBe(0);
+    const cleared = scene.rows[4].canvas!;
+    cleared.getContext('2d')!.reset();
+    expect(missing()).toBeGreaterThan(0);
+    cleared.dispatchEvent(new Event('contextrestored'));
     await expect.poll(missing).toBe(0);
     await sharpenStrip([{ id: 'another-photo', thumbhash: null }], new AbortController().signal);
     await new Promise(requestAnimationFrame);
@@ -60,6 +68,30 @@ it('fills every ring cell with a real thumbnail and keeps it sharp through cache
   } finally {
     stop();
     src.mockRestore();
+  }
+});
+
+it('lets later thumbnails load when the first decode stalls', async () => {
+  vi.useFakeTimers();
+  const src = vi.spyOn(HTMLImageElement.prototype, 'src', 'set').mockImplementation(() => {});
+  const decode = vi.spyOn(HTMLImageElement.prototype, 'decode').mockImplementation(() => new Promise(() => {}));
+  const controller = new AbortController();
+  try {
+    const work = sharpenStrip(
+      ['slow-a', 'slow-b'].map((id) => ({ id, thumbhash: null })),
+      controller.signal,
+    );
+    expect(decode).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(decode).toHaveBeenCalledTimes(2);
+    controller.abort();
+    await work;
+    expect(decode).toHaveBeenCalledTimes(2);
+  } finally {
+    controller.abort();
+    src.mockRestore();
+    decode.mockRestore();
+    vi.useRealTimers();
   }
 });
 
