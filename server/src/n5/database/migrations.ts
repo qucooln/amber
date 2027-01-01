@@ -270,4 +270,50 @@ export const n5Migrations: Record<string, Migration> = {
     // (nothing to undo: the arrays are what was meant all along)
     async down() {},
   },
+  '0010-viewer-accounts': {
+    async up(db: Kysely<any>) {
+      await sql`
+        CREATE TABLE n5.viewer_account (
+          id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+          owner_id uuid NOT NULL REFERENCES public."user"(id) ON DELETE CASCADE,
+          name text NOT NULL,
+          login text NOT NULL UNIQUE CHECK (login = lower(login)),
+          password_hash text NOT NULL,
+          revision integer NOT NULL DEFAULT 1,
+          enabled boolean NOT NULL DEFAULT false,
+          flags jsonb NOT NULL,
+          auto boolean NOT NULL DEFAULT false,
+          albums uuid[] NOT NULL DEFAULT '{}',
+          included uuid[] NOT NULL DEFAULT '{}',
+          included_versions uuid[] NOT NULL DEFAULT '{}',
+          excluded uuid[] NOT NULL DEFAULT '{}',
+          CHECK (NOT (flags->>'downloadArchive')::boolean OR (flags->>'downloadOriginal')::boolean)
+        )`.execute(db);
+      await sql`CREATE INDEX viewer_account_owner_idx ON n5.viewer_account(owner_id)`.execute(db);
+      await sql`
+        CREATE TABLE n5.viewer_approval (
+          account_id uuid NOT NULL REFERENCES n5.viewer_account(id) ON DELETE CASCADE,
+          asset_id uuid NOT NULL REFERENCES public.asset(id) ON DELETE CASCADE,
+          album_id uuid NOT NULL REFERENCES public.album(id) ON DELETE CASCADE,
+          membership uuid NOT NULL,
+          version uuid NOT NULL,
+          PRIMARY KEY (account_id, asset_id, album_id)
+        )`.execute(db);
+      await sql`CREATE INDEX viewer_approval_album_idx ON n5.viewer_approval(album_id)`.execute(db);
+      await sql`CREATE INDEX viewer_approval_asset_idx ON n5.viewer_approval(asset_id)`.execute(db);
+      await sql`
+        CREATE TABLE n5.viewer_session (
+          token_hash text PRIMARY KEY,
+          account_id uuid NOT NULL REFERENCES n5.viewer_account(id) ON DELETE CASCADE,
+          expires_at timestamptz NOT NULL DEFAULT now() + interval '30 days'
+        )`.execute(db);
+      await sql`CREATE INDEX viewer_session_account_idx ON n5.viewer_session(account_id)`.execute(db);
+      await sql`CREATE INDEX viewer_session_expiry_idx ON n5.viewer_session(expires_at)`.execute(db);
+    },
+    async down(db: Kysely<any>) {
+      await sql`DROP TABLE IF EXISTS n5.viewer_session`.execute(db);
+      await sql`DROP TABLE IF EXISTS n5.viewer_approval`.execute(db);
+      await sql`DROP TABLE IF EXISTS n5.viewer_account`.execute(db);
+    },
+  },
 };

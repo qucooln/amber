@@ -66,6 +66,7 @@ import { N5ProjectController } from 'src/n5/project/project.controller.js';
 import { UserSettingsController } from 'src/n5/settings/settings.controller.js';
 import { N5SpaceController } from 'src/n5/space.controller.js';
 import { N5TimelineController } from 'src/n5/timeline/timeline.controller.js';
+import { N5ViewerController } from 'src/n5/viewer/viewer.controller.js';
 
 export const controllers = [
   ApiKeyController,
@@ -116,6 +117,7 @@ export const controllers = [
   N5ImportController, // n5
   N5LiveController, // n5
   N5AssetInfoController, // n5
+  N5ViewerController,
   N5LensController, // n5
   N5NetworkController, // n5
   N5StatusController, // n5

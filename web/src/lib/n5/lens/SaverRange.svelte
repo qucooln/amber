@@ -14,12 +14,14 @@
 
   let {
     scope,
+    favorites = true,
     items,
     albums,
     onApply,
     onClose,
   }: {
     scope: SaverScope;
+    favorites?: boolean;
     items: SaverItem[];
     albums: SaverAlbum[];
     onApply: (scope: SaverScope) => void;
@@ -314,16 +316,18 @@
         {$n5t('n5_range_all_items')}
         <small>{items.length}</small>
       </button>
-      <button
-        type="button"
-        class="rg-row"
-        aria-pressed={filters.favorites}
-        onclick={() => updateFilters({ favorites: !filters.favorites })}
-      >
-        {@render icon('heart', 17)}
-        {$n5t('n5_range_favorites')}
-        <small>{favoriteCount}</small>
-      </button>
+      {#if favorites}
+        <button
+          type="button"
+          class="rg-row"
+          aria-pressed={filters.favorites}
+          onclick={() => updateFilters({ favorites: !filters.favorites })}
+        >
+          {@render icon('heart', 17)}
+          {$n5t('n5_range_favorites')}
+          <small>{favoriteCount}</small>
+        </button>
+      {/if}
       <div class="rg-media" role="group" aria-label={$n5t('n5_range_media_type')}>
         <button type="button" aria-pressed={!filters.media} onclick={() => updateFilters({ media: undefined })}>
           {$n5t('n5_range_all')}

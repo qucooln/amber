@@ -11,6 +11,15 @@ const getRequestKey = (request: URL | Request): string => (request instanceof UR
 const CANCELATION_MESSAGE = 'Request canceled by application';
 const CLEANUP_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
 
+// Do not reuse a previous account's image response after signing out or switching galleries.
+export const clearPendingRequests = () => {
+  for (const entry of pendingRequests.values()) {
+    clearTimeout(entry.cleanupTimeout);
+    entry.controller.abort(CANCELATION_MESSAGE);
+  }
+  pendingRequests.clear();
+};
+
 export const handleFetch = async (request: URL | Request): Promise<Response> => {
   const requestKey = getRequestKey(request);
   const existing = pendingRequests.get(requestKey);
@@ -39,6 +48,7 @@ export const handleFetch = async (request: URL | Request): Promise<Response> => 
       throw standardError;
     })
     .finally(() => {
+      if (pendingRequests.get(requestKey) !== pendingRequest) return;
       // Schedule cleanup after timeout to allow response body streaming to complete
       const cleanupTimeout = setTimeout(() => {
         pendingRequests.delete(requestKey);

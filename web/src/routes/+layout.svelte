@@ -163,7 +163,8 @@
     // if the browser theme changes, changes the Immich theme too
   });
 
-  eventManager.emit('AppInit');
+  const viewerPage = $derived(page.url.pathname === Route.viewerGallery());
+  if (!viewerPage) eventManager.emit('AppInit');
 
   beforeNavigate(({ from, to, shallow, type }) => {
     if (shallow && type === 'goto') return;
@@ -194,7 +195,10 @@
   const { serverRestarting } = websocketStore;
 
   $effect.pre(() => {
-    if (authManager.authenticated || $serverRestarting || page.url.pathname.startsWith(Route.maintenanceMode())) {
+    if (
+      !viewerPage &&
+      (authManager.authenticated || $serverRestarting || page.url.pathname.startsWith(Route.maintenanceMode()))
+    ) {
       openWebsocketConnection();
     } else {
       closeWebsocketConnection();
@@ -232,32 +236,36 @@
   <meta name="theme-color" content="black" media="(prefers-color-scheme: dark)" />
 </svelte:head>
 
-<QueryClientProvider client={queryClient}>
-  <TooltipProvider>
-    {#if page.data.error}
-      <ErrorLayout error={page.data.error} />
-    {:else}
-      {@render children?.()}
-    {/if}
+{#if viewerPage}
+  {@render children?.()}
+{:else}
+  <QueryClientProvider client={queryClient}>
+    <TooltipProvider>
+      {#if page.data.error}
+        <ErrorLayout error={page.data.error} />
+      {:else}
+        {@render children?.()}
+      {/if}
 
-    {#if showNavigationLoadingBar}
-      <NavigationLoadingBar />
-    {/if}
+      {#if showNavigationLoadingBar}
+        <NavigationLoadingBar />
+      {/if}
 
-    <DownloadPanel />
-    <UploadPanel />
-    <ScreencastOverlay />
+      <DownloadPanel />
+      <UploadPanel />
+      <ScreencastOverlay />
 
-    <CommandPaletteProvider
-      providers={[
-        getPagesProvider($t),
-        getSettingsProvider($t),
-        defaultProvider({ name: $t('documentation'), types: ['doc', 'documentation'], actions: CORE_PAGE_COMMANDS }),
-        defaultProvider({ name: $t('support'), actions: PROJECT_SUPPORT_COMMANDS }),
-        defaultProvider({ name: 'Socials', types: ['social', 'socials'], actions: SOCIAL_COMMANDS }),
-        defaultProvider({ name: $t('mobile_app'), actions: MOBILE_APP_COMMANDS }),
-        defaultProvider({ name: 'Sites', types: ['site', 'sites'], actions: OTHER_SITE_COMMANDS }),
-      ]}
-    />
-  </TooltipProvider>
-</QueryClientProvider>
+      <CommandPaletteProvider
+        providers={[
+          getPagesProvider($t),
+          getSettingsProvider($t),
+          defaultProvider({ name: $t('documentation'), types: ['doc', 'documentation'], actions: CORE_PAGE_COMMANDS }),
+          defaultProvider({ name: $t('support'), actions: PROJECT_SUPPORT_COMMANDS }),
+          defaultProvider({ name: 'Socials', types: ['social', 'socials'], actions: SOCIAL_COMMANDS }),
+          defaultProvider({ name: $t('mobile_app'), actions: MOBILE_APP_COMMANDS }),
+          defaultProvider({ name: 'Sites', types: ['site', 'sites'], actions: OTHER_SITE_COMMANDS }),
+        ]}
+      />
+    </TooltipProvider>
+  </QueryClientProvider>
+{/if}

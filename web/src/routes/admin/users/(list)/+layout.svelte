@@ -1,5 +1,6 @@
 <script lang="ts">
   import AdminPageLayout from '#lib/components/layouts/AdminPageLayout.svelte';
+  import { n5t } from '#lib/n5/i18n.ts';
   import { createPreloadedQuery } from '#lib/queries/client.ts';
   import { searchUsersAdminQuery } from '#lib/queries/user-admin.query.ts';
   import { Route } from '#lib/route.ts';
@@ -21,7 +22,7 @@
     TableHeading,
     TableRow,
   } from '@immich/ui';
-  import { mdiInfinity } from '@mdi/js';
+  import { mdiAccountLockOutline, mdiInfinity } from '@mdi/js';
   import type { Snippet } from 'svelte';
   import { t } from 'svelte-i18n';
   import type { LayoutData } from './$types';
@@ -55,6 +56,15 @@
 
 <AdminPageLayout breadcrumbs={[{ title: data.meta.title }]} actions={[Create]}>
   <Container center size="large">
+    <div class="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4">
+      <div>
+        <div class="flex items-center gap-2 font-semibold">
+          <Icon icon={mdiAccountLockOutline} size="20" />{$n5t('n5_va_title')}
+        </div>
+        <p class="mt-1 text-sm opacity-75">{$n5t('n5_va_help')}</p>
+      </div>
+      <Link href={Route.viewerAdmin()}>{$n5t('n5_va_manage')} →</Link>
+    </div>
     <Table class="mt-4" striped spacing="small" size="small">
       <TableHeader>
         <TableHeading class={classes.column1}>{$t('name')}</TableHeading>

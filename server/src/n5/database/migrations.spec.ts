@@ -14,6 +14,7 @@ describe('n5 migrations', () => {
       '0007-owner-color',
       '0008-migration-map',
       '0009-move-companions-array',
+      '0010-viewer-accounts',
     ]);
     expect(names.toSorted()).toEqual(names);
     for (const migration of Object.values(n5Migrations)) {

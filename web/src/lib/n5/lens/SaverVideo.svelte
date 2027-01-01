@@ -18,14 +18,20 @@
   let resumeAt = 0;
   const assetId = $derived(photo.id);
   const main = $derived(primary);
-  const useOriginal = $derived((main || original) && rejected !== assetId);
+  const useOriginal = $derived(!photo.viewer && (main || original) && rejected !== assetId);
   const url = $derived.by(() => {
+    if (photo.viewer) return photo.viewer.playback;
     const options = { id: assetId, cacheKey: photo.thumbhash, saver: true };
     return useOriginal ? getAssetMediaUrl({ ...options, size: 'original' }) : getAssetPlaybackUrl(options);
   });
 
   $effect(() => {
     const id = assetId;
+    if (photo.viewer) {
+      cube = undefined;
+      resolved = true;
+      return;
+    }
     const controller = new AbortController();
     cube = undefined;
     resolved = false;
@@ -57,6 +63,7 @@
     corrected = false;
     software = false;
     video.muted = true;
+    if (!url) return;
     video.src = url;
     return () => {
       resumeAt = video.currentTime;
@@ -69,7 +76,7 @@
   $effect(() => {
     const video = player;
     const current = url;
-    if (paused) {
+    if (paused || !url) {
       video.pause();
       return;
     }

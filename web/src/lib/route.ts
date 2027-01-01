@@ -35,6 +35,9 @@ const asQueryString = (params?: Record<string, QueryValue | undefined>) => {
 };
 
 export const Route = {
+  viewerGallery: () => '/view',
+  viewerAdmin: () => '/admin/users/viewers',
+
   // auth
   login: (params?: { continue?: string; autoLaunch?: 0 | 1 }) => '/auth/login' + asQueryString(params),
   logout: (params?: { continue?: string }) => '/auth/logout' + asQueryString(params),

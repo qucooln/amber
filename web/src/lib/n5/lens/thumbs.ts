@@ -206,7 +206,7 @@ export const paintPhoto = (
 };
 
 const fine = new Map<string, HTMLCanvasElement>();
-type RingThumb = { id: string; thumbhash: string | null };
+type RingThumb = { id: string; thumbhash: string | null; viewer?: { thumb: string } };
 
 let generation = 0;
 eventManager.on({
@@ -226,7 +226,8 @@ eventManager.on({
   },
 });
 
-function cachedCrop({ id, thumbhash }: RingThumb) {
+function cachedCrop({ id, thumbhash, viewer }: RingThumb) {
+  if (viewer) return;
   const key = cacheKey(id, thumbhash);
   return squares.get(key) ?? fine.get(key);
 }
@@ -248,7 +249,7 @@ function remember({ id, thumbhash }: RingThumb, tile: HTMLCanvasElement) {
   hashed.delete(key);
 }
 
-async function loadCrop({ id, thumbhash }: RingThumb, signal: AbortSignal, size = 48) {
+async function loadCrop({ id, thumbhash, viewer }: RingThumb, signal: AbortSignal, size = 48) {
   const image = new Image();
   image.decoding = 'async';
   image.fetchPriority = 'low';
@@ -262,7 +263,7 @@ async function loadCrop({ id, thumbhash }: RingThumb, signal: AbortSignal, size 
   const timer = setTimeout(cancel, 8000);
   signal.addEventListener('abort', cancel, { once: true });
   try {
-    image.src = getAssetMediaUrl({ id, size: AssetMediaSize.Thumbnail, cacheKey: thumbhash });
+    image.src = viewer?.thumb ?? getAssetMediaUrl({ id, size: AssetMediaSize.Thumbnail, cacheKey: thumbhash });
     const loaded = await Promise.race([image.decode().then(() => true), stopped]);
     if (loaded && !signal.aborted) return square(image, size);
   } catch {
@@ -300,7 +301,7 @@ export async function sharpenStrip(
         if (index < initial) missing.push(photo);
         continue;
       }
-      if (view === 'browse') remember(photo, tile);
+      if (view === 'browse' && !photo.viewer) remember(photo, tile);
       if (onTile) onTile(photo.id, tile);
       else for (const listener of listeners) listener();
     }
@@ -318,7 +319,7 @@ export async function fillRingTiles(
 ) {
   if (signal.aborted) return;
   const version = generation;
-  const user = authManager.authenticated ? authManager.user.id : undefined;
+  const user = rows.every((row) => !row.viewer) && authManager.authenticated ? authManager.user.id : undefined;
   const byId = new Map(rows.map((item) => [item.id, item]));
   const items = [...byId.values()];
   const pack = view === 'saver' && items.length > 0 ? ringSheet(items.length) : undefined;

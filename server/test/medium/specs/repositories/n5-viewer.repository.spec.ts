@@ -1,0 +1,167 @@
+import { Kysely } from 'kysely';
+import { randomUUID } from 'node:crypto';
+import { AssetFileType, AssetType, AssetVisibility } from 'src/enum.js';
+import { Draft, N5ViewerRepository } from 'src/n5/viewer/viewer.repository.js';
+import { LoggingRepository } from 'src/repositories/logging.repository.js';
+import { DB } from 'src/schema/index.js';
+import { BaseService } from 'src/services/base.service.js';
+import { newMediumService } from 'test/medium.factory.js';
+import { getKyselyDB } from 'test/utils.js';
+
+let db: Kysely<DB>;
+const options = { mode: 'visible' as const, offset: 0, limit: 100, approve: false };
+
+beforeAll(async () => {
+  db = await getKyselyDB();
+});
+
+afterAll(async () => {
+  await db.destroy();
+});
+
+async function setup() {
+  const { ctx } = newMediumService(BaseService, { database: db, real: [], mock: [LoggingRepository] });
+  const repository = new N5ViewerRepository(db);
+  const { user: owner } = await ctx.newUser({ isAdmin: true });
+  const { user: other } = await ctx.newUser();
+  const ownerId = owner.id;
+  const { asset: photo } = await ctx.newAsset({ ownerId });
+  const { asset: manual } = await ctx.newAsset({ ownerId });
+  const { asset: denied } = await ctx.newAsset({ ownerId });
+  const { asset: foreign } = await ctx.newAsset({ ownerId: other.id });
+  const { asset: motion } = await ctx.newAsset({ ownerId, type: AssetType.Video });
+  await ctx.newAsset({ ownerId, livePhotoVideoId: motion.id });
+  const { album: first } = await ctx.newAlbum({ ownerId }, [photo.id, denied.id, foreign.id, motion.id]);
+  const { album: second } = await ctx.newAlbum({ ownerId }, [photo.id, denied.id]);
+  const { album: external } = await ctx.newAlbum({ ownerId: other.id }, [foreign.id]);
+  const draft: Draft = {
+    name: 'Viewer',
+    login: randomUUID(),
+    enabled: true,
+    flags: { downloadOriginal: false, downloadArchive: false, showCity: false, useScreensaver: true },
+    albums: [first.id, second.id],
+    include: [manual.id],
+    exclude: [denied.id],
+    auto: false,
+  };
+  const preview = (policy: Draft, approve = false) => repository.preview(ownerId, policy, { ...options, approve });
+  const save = async (policy: Draft, approve = false, passwordHash?: string) => {
+    const { digest } = await preview(policy, approve);
+    return repository.save(ownerId, policy, { approve, digest, passwordHash: policy.id ? passwordHash : randomUUID() });
+  };
+  const profile = await save(draft);
+  assert.isDefined(profile);
+  return {
+    ctx,
+    ownerId,
+    repository,
+    preview,
+    save,
+    profile,
+    first,
+    second,
+    external,
+    photo,
+    manual,
+    denied,
+    foreign,
+    motion,
+  };
+}
+
+describe(N5ViewerRepository.name, () => {
+  it('applies exclusions to all grants and never expands foreign albums, items or paired motion', async () => {
+    const { repository, ownerId, profile, save, photo, manual, denied, foreign, motion, external } = await setup();
+    expect(await repository.list(ownerId)).toEqual([profile]);
+    expect(await repository.albums(ownerId)).toHaveLength(2);
+    expect(await save({ ...profile, include: [foreign.id] })).toBeUndefined();
+    expect(await save({ ...profile, albums: [external.id] })).toBeUndefined();
+    const page = await repository.items(profile, 0, 100);
+    expect(page.items.map((item) => item.id).toSorted()).toEqual([photo.id, manual.id].toSorted());
+    expect(page.items.find((item) => item.id === photo.id)?.albums).toHaveLength(2);
+    expect(await repository.files(profile, [denied.id, foreign.id, motion.id])).toEqual([]);
+    expect(await repository.files(profile, [photo.id])).toMatchObject([
+      { id: photo.id, thumb: null, preview: null, encoded: null },
+    ]);
+    const empty = await save({ ...profile, albums: [], include: [] });
+    assert.isDefined(empty);
+    expect(await repository.items(empty, 0, 100)).toEqual({ items: [], albums: [] });
+    expect(await repository.files(profile, [photo.id])).toEqual([]);
+  });
+
+  it('requires the current preview and a fresh approval after removal and re-addition', async () => {
+    const { ctx, ownerId, repository, preview, save, profile, first } = await setup();
+    const { asset } = await ctx.newAsset({ ownerId });
+    const { digest } = await preview(profile, true);
+    const membership = { albumId: first.id, assetId: asset.id };
+    await ctx.newAlbumAsset(membership);
+    expect(await repository.save(ownerId, profile, { digest, approve: true })).toBeUndefined();
+    expect(await preview(profile)).toMatchObject({ pending: 1, total: 2 });
+    expect(await repository.files(profile, [asset.id])).toEqual([]);
+    const approved = await save(profile, true);
+    assert.isDefined(approved);
+    expect(await repository.files(approved, [asset.id])).toHaveLength(1);
+    await db.deleteFrom('album_asset').where('albumId', '=', first.id).where('assetId', '=', asset.id).execute();
+    await ctx.newAlbumAsset(membership);
+    expect(await repository.files(approved, [asset.id])).toEqual([]);
+    const automatic = await save({ ...approved, auto: true });
+    assert.isDefined(automatic);
+    expect(await repository.files(automatic, [asset.id])).toHaveLength(1);
+    const back = await save({ ...automatic, auto: false });
+    assert.isDefined(back);
+    expect(await repository.files(back, [asset.id])).toHaveLength(1);
+  });
+
+  it('uses derivatives only and drops individual and album approvals after assets are hidden', async () => {
+    const { ctx, repository, profile, photo, manual } = await setup();
+    await ctx.newAssetFile({ assetId: photo.id, type: AssetFileType.Thumbnail, path: 'thumb.jpg' });
+    await ctx.newAssetFile({ assetId: photo.id, type: AssetFileType.Preview, path: photo.originalPath });
+    expect(await repository.files(profile, [photo.id])).toMatchObject([{ thumb: 'thumb.jpg', preview: null }]);
+    const ids = [manual.id, photo.id];
+    for (const visibility of [AssetVisibility.Locked, AssetVisibility.Timeline]) {
+      await db.updateTable('asset').set({ visibility }).where('id', 'in', ids).execute();
+      expect(await repository.files(profile, ids)).toEqual([]);
+    }
+  });
+
+  it('does not restore stale single approvals or let deleted sources block account deactivation', async () => {
+    const { repository, profile, manual, first, second, save, preview, ownerId } = await setup();
+    for (const visibility of [AssetVisibility.Archive, AssetVisibility.Timeline]) {
+      await db.updateTable('asset').set({ visibility }).where('id', '=', manual.id).execute();
+    }
+    await db.updateTable('album').set({ deletedAt: new Date() }).where('id', '=', first.id).execute();
+    expect(await repository.list(ownerId)).toMatchObject([{ albums: [second.id], include: [] }]);
+    const edited = await save({ ...profile, name: 'Guest' });
+    assert.isDefined(edited);
+    expect(edited.albums).toEqual([second.id]);
+    expect(await repository.files(edited, [manual.id])).toEqual([]);
+    const proposal = { ...edited, enabled: false };
+    const { digest } = await preview(proposal);
+    await db.updateTable('album').set({ deletedAt: new Date() }).where('id', '=', second.id).execute();
+    const paused = await repository.save(ownerId, proposal, { approve: false, digest });
+    expect(paused?.enabled).toBe(false);
+    expect(await repository.credentials(profile.login)).toBeUndefined();
+  });
+
+  it('rejects stale login, expires sessions on password change and denies a paused account', async () => {
+    const { repository, profile, save } = await setup();
+    const token = randomUUID();
+    expect(await repository.startSession(profile.id, profile.revision, token)).toBe(true);
+    expect(await repository.session(token)).toEqual({
+      id: profile.id,
+      name: profile.name,
+      revision: profile.revision,
+      flags: profile.flags,
+    });
+    const next = await save(profile, false, randomUUID());
+    assert.isDefined(next);
+    expect(await repository.session(token)).toBeUndefined();
+    expect(await repository.startSession(profile.id, profile.revision, token)).toBe(false);
+    expect(await repository.startSession(next.id, next.revision, token)).toBe(true);
+    const disabled = await save({ ...next, enabled: false });
+    assert.isDefined(disabled);
+    expect(await repository.session(token)).toBeUndefined();
+    expect(await repository.credentials(profile.login)).toBeUndefined();
+    expect(await repository.items(disabled, 0, 100)).toEqual({ albums: [], items: [] });
+  });
+});

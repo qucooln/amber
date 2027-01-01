@@ -1,5 +1,5 @@
 import { installMessageListener } from './messaging';
-import { handleFetch as handleAssetFetch } from './request';
+import { clearPendingRequests, handleFetch as handleAssetFetch } from './request';
 
 const ASSET_REQUEST_REGEX = /^\/api\/assets\/[a-f0-9-]+\/(original|thumbnail)/;
 
@@ -17,6 +17,13 @@ const isImageTagRequest = (event: FetchEvent) =>
   event.request.method === 'GET' && event.request.destination === 'image';
 
 const handleFetch = (event: FetchEvent): void => {
+  if (event.request.method === 'POST') {
+    const url = new URL(event.request.url);
+    if (url.origin === sw.location.origin && ['/api/auth/logout', '/api/n5/viewer/login'].includes(url.pathname)) {
+      clearPendingRequests();
+    }
+    return;
+  }
   if (!isImageTagRequest(event)) {
     return;
   }

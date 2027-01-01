@@ -1,7 +1,9 @@
 import { languageManager } from '#lib/managers/language-manager.svelte.ts';
 import { readPreloadedQuery } from '#lib/queries/client.ts';
 import { getServerConfigQuery } from '#lib/queries/server-info.query.ts';
+import { Route } from '#lib/route.ts';
 import { lang } from '#lib/stores/preferences.store.ts';
+import { initLanguage } from '#lib/utils.ts';
 import { init } from '#lib/utils/client.ts';
 import { convertBCP47 } from '#lib/utils/i18n.ts';
 import { maintenanceCreateUrl, maintenanceReturnUrl, maintenanceShouldRedirect } from '#lib/utils/maintenance.ts';
@@ -16,6 +18,11 @@ export const csr = true;
 
 export const load = (async ({ fetch, url }) => {
   configureYucca({ api: 'orchestrator', language: convertBCP47(get(lang)) });
+
+  if (url.pathname === Route.viewerGallery()) {
+    await initLanguage();
+    return { error: undefined, meta: { title: 'Amber' } };
+  }
 
   let error;
   try {

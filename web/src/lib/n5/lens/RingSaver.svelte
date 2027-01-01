@@ -21,7 +21,7 @@
     type SaverScope,
   } from './saver-types.ts';
 
-  let { onExit }: { onExit: () => void } = $props();
+  let { onExit, gallery }: { onExit: () => void; gallery?: { photos: SaverPhoto[]; albums: SaverAlbum[] } } = $props();
   const paths = {
     ring: 'M8 21a10 10 0 1 1 8 0M10 18a6.5 6.5 0 1 1 4 0M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0',
     wall: 'M3 3h7v10H3zM14 3h7v5h-7zM3 17h7v4H3zM14 12h7v9h-7z',
@@ -39,7 +39,7 @@
     right: 'm9 6 6 6-6 6',
   };
   const intervals = [5, 10, 15, 30];
-  const key = 'amber.saver.' + authManager.user.id;
+  const key = $derived(gallery ? undefined : 'amber.saver.' + authManager.user.id);
   let dialog: HTMLDialogElement;
   let panel: HTMLDivElement;
   let ring: ReturnType<typeof SaverRings> | undefined = $state.raw();
@@ -120,6 +120,13 @@
     wake();
   }
   async function load() {
+    if (gallery) {
+      all = gallery.photos;
+      albums = gallery.albums;
+      loading = false;
+      setSelection(all);
+      return;
+    }
     request?.abort();
     const controller = new AbortController();
     request = controller;
@@ -143,6 +150,7 @@
     }
   }
   function save(name: string, value: string) {
+    if (!key) return;
     try {
       localStorage.setItem(key + '.' + name, value);
     } catch {
@@ -268,11 +276,13 @@
 
   onMount(() => {
     try {
-      if (localStorage.getItem(key + '.mode') === 'wall') mode = 'wall';
-      originals = localStorage.getItem(key + '.originals') === '1';
-      const interval = Number(localStorage.getItem(key + '.seconds'));
-      if (intervals.includes(interval)) seconds = interval;
-      scope = readScope(localStorage.getItem(key + '.scope'));
+      if (key) {
+        if (localStorage.getItem(key + '.mode') === 'wall') mode = 'wall';
+        originals = localStorage.getItem(key + '.originals') === '1';
+        const interval = Number(localStorage.getItem(key + '.seconds'));
+        if (intervals.includes(interval)) seconds = interval;
+        scope = readScope(localStorage.getItem(key + '.scope'));
+      }
     } catch {
       scope = { ...emptyScope(), manual: true };
       warning = true;
@@ -519,7 +529,7 @@
           >
             {$n5t('n5_saver_seconds', { count: seconds })}{@render icon('up')}
           </button>
-          {#if hasVideos}
+          {#if hasVideos && !gallery}
             <div class="divider"></div>
             <button
               type="button"
@@ -606,7 +616,7 @@
       {/if}
     {/if}
     {#if range}
-      <SaverRange {scope} items={all} {albums} onApply={apply} onClose={closeRange} />
+      <SaverRange favorites={!gallery} {scope} items={all} {albums} onApply={apply} onClose={closeRange} />
     {/if}
   </div>
 </dialog>

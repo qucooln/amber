@@ -16,6 +16,7 @@ import { N5FootageLock } from 'src/n5/organize/footage-lock.js';
 import { N5OrganizeRepository } from 'src/n5/organize/organize.repository.js';
 import { N5ProjectRepository } from 'src/n5/project/project.repository.js';
 import { N5SpaceRepository } from 'src/n5/space.repository.js';
+import { N5ViewerRepository } from 'src/n5/viewer/viewer.repository.js';
 import { AccessRepository } from 'src/repositories/access.repository.js';
 import { ActivityRepository } from 'src/repositories/activity.repository.js';
 import { AlbumUserRepository } from 'src/repositories/album-user.repository.js';
@@ -94,6 +95,7 @@ export const repositories = [
   N5CameraTimeRepository, // n5
   N5AssetInfoRepository, // n5
   N5AssetFilesRepository, // n5
+  N5ViewerRepository,
   N5LensRepository, // n5
   N5LibraryFilterRepository, // n5
   N5LibrarySetRepository, // n5

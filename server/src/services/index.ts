@@ -18,6 +18,7 @@ import { N5UploadService } from 'src/n5/organize/upload.service.js';
 import { N5ProjectService } from 'src/n5/project/project.service.js';
 import { UserSettingsService } from 'src/n5/settings/settings.service.js';
 import { N5SpaceService } from 'src/n5/space.service.js';
+import { N5ViewerService } from 'src/n5/viewer/viewer.service.js';
 import { ActivityService } from 'src/services/activity.service.js';
 import { AlbumService } from 'src/services/album.service.js';
 import { ApiKeyService } from 'src/services/api-key.service.js';
@@ -136,6 +137,7 @@ export const services = [
   N5ProjectService, // n5
   N5CameraTimeService, // n5
   N5AssetInfoService, // n5
+  N5ViewerService,
   N5LensService, // n5
   N5LibraryFilterService, // n5
   N5LibrarySetService, // n5

@@ -1,6 +1,7 @@
 <script lang="ts">
   import AuthPageLayout from '#lib/components/layouts/AuthPageLayout.svelte';
   import { eventManager } from '#lib/managers/event-manager.svelte.ts';
+  import { n5t } from '#lib/n5/i18n.ts';
   import { loginMutation } from '#lib/queries/auth.query.ts';
   import { MutationCancelledError, createMutation, createPreloadedQuery } from '#lib/queries/client.ts';
   import { getPublicConfigQuery } from '#lib/queries/config-public.query.ts';
@@ -219,5 +220,12 @@
     {#if !publicConfig.passwordLogin.enabled && !passkeyEnabled && !publicConfig.oauth.enabled}
       <Alert color="warning" title={$t('login_has_been_disabled')} />
     {/if}
+    <a
+      data-sveltekit-reload
+      href={Route.viewerGallery()}
+      class="mt-2 text-center text-sm font-medium underline-offset-4 hover:underline"
+    >
+      {$n5t('n5_gallery_login')}
+    </a>
   </Stack>
 </AuthPageLayout>

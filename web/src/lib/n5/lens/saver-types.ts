@@ -17,6 +17,7 @@ export type SaverPhoto = SaverItem & {
   height: number;
   thumbhash: string | null;
   preview: string;
+  viewer?: { thumb: string; playback?: string };
 };
 
 const thumbnailShortEdge = 250;
